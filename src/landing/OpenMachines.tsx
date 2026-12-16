@@ -28,24 +28,3 @@ export function OpenMachines() {
     </>
   );
 }
-
-const TALK = `GET  https://your-robot.example/mesh
-     { "protocol": "robomesh/1", "name": "Scout-1",
-       "maker": "You", "role": "Inspection robot",
-       "capabilities": ["inspect", "mapping"] }
-
-POST { "type": "bid", "task": { "title": "Inspect rack 4",
-       "offer": 0.8 }, "round": 1 }
-     { "amount": 0.68, "eta": "5 min" }
-
-POST { "type": "award", "task": { "amount": 0.68 } }
-     { "ok": true }`;
-
-export function Protocol() {
-  return (
-    <div className="window code">
-      <header><strong>The whole protocol</strong><span>robomesh/1</span></header>
-      <pre tabIndex={0}>{TALK}</pre>
-    </div>
-  );
-}

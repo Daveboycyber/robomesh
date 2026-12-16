@@ -3,7 +3,8 @@ import { BetaBar } from "@/brand/BetaBar";
 import { HeroMesh } from "./HeroMesh";
 import { Discover } from "./Discover";
 import { MeshBot } from "./MeshBot";
-import { OpenMachines, Protocol } from "./OpenMachines";
+import { OpenMachines } from "./OpenMachines";
+import { Protocol } from "./Protocol";
 import { Negotiate } from "./Negotiate";
 
 const APP = "/app/";
