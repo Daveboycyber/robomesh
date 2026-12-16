@@ -4,10 +4,12 @@ import { parsePi } from "@/lib/mesh";
 interface TaskFormProps {
   /** Why a task cannot be posted right now, if it cannot */
   blocked?: string;
+  /** Other people will be able to see it */
+  shared: boolean;
   onSubmit: (title: string, amount: number) => void;
 }
 
-export function TaskForm({ blocked, onSubmit }: TaskFormProps) {
+export function TaskForm({ blocked, shared, onSubmit }: TaskFormProps) {
   const [title, setTitle] = useState("Relay crate to dock 2");
   const [amount, setAmount] = useState("0.8");
   const [errors, setErrors] = useState<{ title?: string; amount?: string }>({});
@@ -50,6 +52,7 @@ export function TaskForm({ blocked, onSubmit }: TaskFormProps) {
         />
       </label>
       <p className="field-error" id="amount-error" role="alert">{errors.amount}</p>
+      {shared ? <p className="hint">This goes on the shared mesh, where anyone can see it and live agents can bid.</p> : null}
       {blocked ? <p className="blocked" role="status">{blocked}</p> : null}
       <button className="btn primary wide" type="submit" disabled={!!blocked}>
         Ask the mesh for bids

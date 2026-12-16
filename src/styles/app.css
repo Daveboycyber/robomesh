@@ -35,7 +35,8 @@
 
 .state { flex: none; padding: 3px 9px; border-radius: 7px; background: var(--plate-2); color: var(--steel); font-size: 14px; font-weight: 560; }
 .state.open, .state.negotiating { background: #43200f; color: #ff9a73; }
-.state.working, .state.awarded { background: var(--orange); color: var(--graphite); }
+.state.verified { text-transform: none; }
+.state.working, .state.awarded, .state.verified { background: var(--orange); color: var(--graphite); }
 .state.settled { background: var(--bone); color: var(--graphite); }
 
 .agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 8px; margin-top: 16px; }
@@ -47,9 +48,20 @@
 .agent-side { display: grid; justify-items: end; gap: 6px; font-size: 14px; color: var(--steel); }
 
 .tasks > li { padding: 20px 0; border-bottom: 1px solid var(--edge); }
+.tasks > li > .link { margin-right: 20px; }
 .tasks > li:last-child { border: 0; padding-bottom: 0; }
 .task-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .task-head h3 { font-size: 19px; line-height: 1.25; letter-spacing: -0.015em; overflow-wrap: anywhere; }
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 12px; font-size: 14px; color: var(--steel); }
+.steps li { padding-top: 7px; border-top: 3px solid var(--plate-2); }
+.steps .past { border-color: #7d756f; }
+.steps [aria-current] { border-color: var(--orange); color: var(--bone); font-weight: 600; }
+.proof small, .ledger small { display: block; color: var(--steel); font-size: 14px; overflow-wrap: anywhere; }
+.elsewhere { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--edge); }
+.elsewhere h3 { font-size: 17px; }
+.elsewhere li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; overflow-wrap: anywhere; }
+.elsewhere small { display: block; color: var(--steel); font-size: 14px; }
+.elsewhere strong { white-space: nowrap; }
 .bids { display: grid; gap: 12px; margin-top: 14px; }
 .bids li { display: flex; align-items: center; gap: 10px; }
 .bid-main { flex: 1; }

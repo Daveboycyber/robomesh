@@ -13,6 +13,8 @@ export const settlementSchema = z.object({
   awardedAgent: text("Awarded agent", 40),
   // Pi has seven decimal places; anything smaller is nothing.
   amount: z.number({ error: AMOUNT }).min(1e-7, AMOUNT).max(10000, AMOUNT),
+  /** On the shared mesh: its id and key, so the server can check the price and the work */
+  task: z.object({ id: token("Task"), key: token("Task key") }).optional(),
 });
 export const paymentSchema = z.object({ paymentId: token("Payment") });
 export const completeSchema = paymentSchema.extend({ txid: token("Transaction") });

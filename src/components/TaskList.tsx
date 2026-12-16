@@ -19,9 +19,13 @@ interface TaskListProps {
   onCancel: (taskId: string) => void;
   onAskAgain: (taskId: string) => void;
   onReopen: (taskId: string) => void;
+  onDone: (taskId: string, note: string) => void;
   onCheckPayment: () => void;
   onStopPayment: () => void;
 }
+
+const STEPS = ["Bid", "Work", "Check", "Settle"];
+const stepOf = (t: Task) => (isOpen(t) ? 0 : t.status === "verified" ? 2 : t.status === "settled" ? 4 : 1);
 
 export function TaskList({
   tasks,
@@ -36,12 +40,14 @@ export function TaskList({
   onCancel,
   onAskAgain,
   onReopen,
+  onDone,
   onCheckPayment,
   onStopPayment,
 }: TaskListProps) {
   const [counterFor, setCounterFor] = useState<string | null>(null);
   const [counterValue, setCounterValue] = useState("");
   const [counterError, setCounterError] = useState("");
+  const [note, setNote] = useState<{ id: string; text: string } | null>(null);
   const [expandedHistory, setExpandedHistory] = useState<Record<string, boolean>>({});
 
   if (tasks.length === 0) {
@@ -77,8 +83,16 @@ export function TaskList({
           <li key={t.id}>
             <div className="task-head">
               <h3>{t.title}</h3>
-              <span className={`state ${t.status}`}>{t.status}</span>
+              <span className={`state ${t.status}`}>{t.status === "verified" ? "Work done" : t.status}</span>
             </div>
+            {t.status !== "cancelled" ? (
+              <ol className="steps" aria-label="Progress">
+                {STEPS.map((step, i) => {
+                  const at = stepOf(t);
+                  return <li key={step} className={i < at ? "past" : ""} aria-current={i === at ? "step" : undefined}>{step}</li>;
+                })}
+              </ol>
+            ) : null}
             <p className="hint">
               {t.awardedTo
                 ? `${agentName(t.awardedTo)} has the job at ${t.amount.toFixed(2)} Pi`
@@ -188,12 +202,11 @@ export function TaskList({
               </>
             )}
 
-            {t.status === "working" && paying ? (
+            {t.status === "verified" && paying ? (
               <PaymentPanel payment={paying} onCheck={onCheckPayment} onStop={onStopPayment} />
             ) : null}
-            {t.status === "working" && !paying ? (
+            {t.status === "working" ? (
               <>
-                {failures[t.id] && !gone ? <PaymentFailure {...failures[t.id]} /> : null}
                 {gone ? (
                   <>
                     <div className="pay stuck" role="alert">
@@ -206,13 +219,50 @@ export function TaskList({
                   </>
                 ) : (
                   <>
-                    {payBlocked ? <p className="blocked">{payBlocked}</p> : null}
-                    <button type="button" className="btn primary wide" disabled={!!payment || !!payBlocked} onClick={() => onSettle(t.id)}>
-                      {failures[t.id] ? "Try again" : `Settle ${t.amount.toFixed(2)} Pi`}
+                    <p className="hint">
+                      {worker?.shared ? `${worker.name} will report here when it is done. You can also confirm it yourself.`
+                        : "Confirm the work is done, then settle."}
+                    </p>
+                    {note?.id === t.id ? (
+                      <label className="field">
+                        What was done
+                        <input value={note.text} maxLength={160} autoFocus onChange={(e) => setNote({ id: t.id, text: e.target.value })}
+                          placeholder="Crate is at dock 2, seal intact" />
+                      </label>
+                    ) : null}
+                    <button type="button" className={`btn wide${worker?.shared ? "" : " primary"}`} onClick={() => {
+                      onDone(t.id, note?.id === t.id ? note.text : "");
+                      setNote(null);
+                    }}>
+                      Confirm work is done
                     </button>
-                    {payment ? <p className="hint">Finish the other payment first.</p> : null}
+                    {note?.id === t.id ? null : (
+                      <button type="button" className="link" onClick={() => setNote({ id: t.id, text: "" })}>Add a note</button>
+                    )}
                   </>
                 )}
+              </>
+            ) : null}
+
+            {t.proof ? (
+              <div className="pay proof">
+                <p>
+                  <strong>{t.proof.by === "agent" ? `${agentName(t.awardedTo ?? "")} reported` : "Confirmed by you"}</strong>
+                  <span>{t.proof.summary}</span>
+                  {t.proof.telemetry ? <span>{t.proof.telemetry}</span> : null}
+                  {t.proof.digest ? <small title={t.proof.digest}>Report fingerprint {t.proof.digest.slice(0, 12)}</small> : null}
+                </p>
+              </div>
+            ) : null}
+            {t.status === "verified" && !paying ? (
+              <>
+                {failures[t.id] ? <PaymentFailure {...failures[t.id]} /> : null}
+                {payBlocked ? <p className="blocked">{payBlocked}</p> : null}
+                <button type="button" className="btn primary wide" disabled={!!payment || !!payBlocked} onClick={() => onSettle(t.id)}>
+                  {failures[t.id] ? "Try again" : `Settle ${t.amount.toFixed(2)} Pi`}
+                </button>
+                {payment ? <p className="hint">Finish the other payment first.</p> : null}
+                <button type="button" className="link" onClick={() => onReopen(t.id)}>Not done right? Ask other agents</button>
               </>
             ) : null}
 

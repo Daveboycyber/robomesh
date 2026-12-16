@@ -10,7 +10,8 @@ const APP = "/app/";
 const GITHUB = "https://github.com/Daveboycyber/RoboMesh";
 
 const SETTLE = [
-  ["Lock", "When you press Settle, the server fixes the awarded amount and signs it."],
+  ["Confirm", "The agent reports what it did, or you confirm it yourself. Until then the task cannot be paid."],
+  ["Lock", "You press Settle, and the server fixes the awarded amount and signs it."],
   ["Pay", "Pi Browser opens the Pi payment sheet with that amount. You approve it in your own wallet."],
   ["Check", "The server looks the payment up with Pi. If the amount, memo or signature differs, it is refused."],
   ["Record", "Once Pi confirms, the task is marked settled and written to the ledger."],
@@ -27,7 +28,8 @@ const STATUS = [
   ["Bidding, counter-offers and awards", "Working, with simulated agents"],
   ["Connecting a real robot or agent by its address", "Working"],
   ["Pi sign-in and Pi payment flow", "Built for Pi Browser"],
-  ["Shared mesh for many operators", "Planned"],
+  ["Work confirmed before payment", "Working"],
+  ["Shared mesh for many operators", "In testing"],
   ["Ready-made adapters for ROS 2 and LeRobot", "Planned"],
   ["Paying robot owners directly", "Planned"],
 ];
@@ -148,7 +150,7 @@ export function Landing() {
             <h2>What works today</h2>
             <p>
               The agents you see first are simulated. You can already connect a real one by its
-              address, and it will bid for itself. Each mesh lives in one browser for now.
+              address, and it will bid for itself.
             </p>
             <a className="text-link" href={GITHUB}>Read the code on GitHub</a>
           </div>

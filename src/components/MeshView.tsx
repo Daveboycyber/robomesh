@@ -53,8 +53,8 @@ export function MeshView({ agents, tasks, capabilityFilter, selectedId, onSelect
           <span>{selected.role}, made by {selected.maker}</span>
           <span>{selected.capabilities.join(", ")}</span>
           <div className="selected-actions">
-            {selected.endpoint ? (
-              <span>{selected.status === "offline" ? "Lost connection, trying again" : "Connected, live"}</span>
+            {selected.endpoint || selected.shared ? (
+              <span>{selected.status === "offline" ? "Lost connection, waiting for it to return" : selected.shared ? "Live on the shared mesh" : "Connected, live"}</span>
             ) : (
               <button type="button" className="link" onClick={() => onPower(selected.id, selected.status === "offline")}>
                 {selected.status === "offline" ? "Bring online" : "Take offline"}

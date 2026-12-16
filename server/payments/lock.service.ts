@@ -13,6 +13,8 @@ export interface Lock {
   amount: string;
   memo: string;
   uid: string;
+  /** The task on the shared mesh this pays for, if it is one */
+  taskId?: string;
 }
 
 /** At most seven decimals, no trailing zeros, so the same amount always signs the same way. */
@@ -26,11 +28,11 @@ const canonical = (amount: number) => amount.toFixed(7).replace(/\.?0+$/, "");
 export class LockService {
   constructor(@Inject(PiClient) private readonly pi: PiClient) {}
 
-  create(title: string, amount: number, uid: string) {
+  create(title: string, amount: number, uid: string, taskId?: string) {
     this.pi.requireKey();
     const memo = `${MEMO_PREFIX}: ${title.replace(/\s+/g, " ").slice(0, 48).trim()}`;
-    const lock: Lock = { intentId: randomUUID(), issuedAt: Date.now(), amount: canonical(amount), memo, uid };
-    return { intentId: lock.intentId, issuedAt: lock.issuedAt, amount: Number(lock.amount), memo, proof: this.sign(lock) };
+    const lock: Lock = { intentId: randomUUID(), issuedAt: Date.now(), amount: canonical(amount), memo, uid, taskId };
+    return { taskId, intentId: lock.intentId, issuedAt: lock.issuedAt, amount: Number(lock.amount), memo, proof: this.sign(lock) };
   }
 
   /**
@@ -40,18 +42,19 @@ export class LockService {
    */
   sign(lock: Lock): string {
     const secret = process.env.SETTLEMENT_SECRET?.trim() || this.pi.requireKey();
-    const message = JSON.stringify(["robomesh-lock-v2", lock.intentId, lock.issuedAt, lock.amount, lock.memo, lock.uid]);
+    const message = JSON.stringify(["robomesh-lock-v2", lock.intentId, lock.issuedAt, lock.amount, lock.memo, lock.uid, lock.taskId ?? ""]);
     return createHmac("sha256", secret).update(message).digest("hex");
   }
 
   /** Make sure a payment read from Pi is exactly one this server locked, for the same person. */
   verify(payment: PiPayment): void {
-    const { intentId, issuedAt, proof } = payment.metadata ?? {};
+    const { intentId, issuedAt, proof, taskId } = payment.metadata ?? {};
     const { memo, user_uid: uid, amount, direction } = payment;
     const complete = typeof intentId === "string" && typeof issuedAt === "number" && typeof proof === "string"
-      && typeof memo === "string" && typeof uid === "string" && typeof amount === "number" && Number.isFinite(amount);
+      && typeof memo === "string" && typeof uid === "string" && typeof amount === "number" && Number.isFinite(amount)
+      && (taskId === undefined || typeof taskId === "string");
     if (complete && (!direction || direction === "user_to_app")) {
-      const expected = Buffer.from(this.sign({ intentId, issuedAt, amount: canonical(amount), memo, uid }));
+      const expected = Buffer.from(this.sign({ intentId, issuedAt, amount: canonical(amount), memo, uid, taskId }));
       const given = Buffer.from(proof);
       if (expected.length === given.length && timingSafeEqual(expected, given)) return;
     }

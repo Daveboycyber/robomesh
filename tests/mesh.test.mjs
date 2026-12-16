@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as mesh from "../src/lib/mesh.ts";
+import { absorb } from "../src/lib/sharedMesh.ts";
 
 const agent = (id, over = {}) => ({ id, name: id, maker: "m", role: "r", capabilities: ["lift"], status: "idle", x: 1, y: 1, ...over });
 const team = () => [agent("ask"), agent("a"), agent("b"), agent("c", { capabilities: ["aerial"] })];
@@ -66,4 +67,45 @@ test("statuses return to idle when a task is cancelled", () => {
 test("amounts are read forgivingly and refused clearly", () => {
   assert.deepEqual(mesh.parsePi(" 0,8 "), { value: 0.8 });
   for (const bad of ["", "abc", "0", "-1", "0.01", "10001", "Infinity"]) assert.ok("error" in mesh.parsePi(bad), bad);
+});
+
+const live = (id) => agent(id, { shared: true, capabilities: ["lift"] });
+const news = (task, over = {}) => ({
+  agents: [{ id: "s", name: "Sam", maker: "m", role: "r", capabilities: ["lift"], online: true }],
+  tasks: [{ id: "ts", status: "open", round: 1, proof: null, bids: [{ agentId: "s", amount: 0.7, eta: "5 min", round: 1, at: 100 }], ...over }],
+});
+
+test("bids from the shared mesh arrive once, and respect a counter-offer", () => {
+  const agents = [...team(), live("s")];
+  const task = { ...mesh.tick(opened(agents), agents, 5000), shared: { id: "ts", key: "k" } };
+  const once = absorb({ agents, tasks: [task], ledger: [] }, news());
+  assert.equal(active(once.tasks[0]).find((b) => b.agentId === "s").amount, 0.7);
+  assert.equal(absorb(once, news()), once);
+  const countered = mesh.counterOffer(once.tasks[0], 0.6, agents);
+  const stale = absorb({ ...once, tasks: [countered] }, news());
+  assert.ok(!active(stale.tasks[0]).some((b) => b.agentId === "s"));
+  const lower = absorb(stale, news(null, { bids: [{ agentId: "s", amount: 0.6, eta: "5 min", round: 2, at: 200 }] }));
+  assert.equal(active(lower.tasks[0]).find((b) => b.agentId === "s").amount, 0.6);
+});
+
+test("a report moves the job on, and a lost agent is shown offline while it holds one", () => {
+  const agents = [...team(), live("s")];
+  const base = { ...opened(agents), shared: { id: "ts", key: "k" }, status: "working", awardedTo: "s" };
+  const gone = absorb({ agents, tasks: [base], ledger: [] }, { agents: [], tasks: [] });
+  assert.equal(gone.agents.find((a) => a.id === "s").status, "offline");
+  const done = absorb({ agents, tasks: [base], ledger: [] }, news(null, { status: "verified", proof: { summary: "ok", at: 1, by: "agent" } }));
+  assert.equal(done.tasks[0].status, "verified");
+  const idle = absorb({ agents, tasks: [], ledger: [] }, { agents: [], tasks: [] });
+  assert.ok(!idle.agents.some((a) => a.id === "s"));
+});
+
+test("work is confirmed before it is settled, and can be sent back", () => {
+  const agents = team();
+  const won = mesh.award(mesh.tick(opened(agents), agents, 5000), "a", agents);
+  const done = mesh.confirmDone(won, "", agents);
+  assert.equal(done.status, "verified");
+  assert.equal(done.proof.by, "operator");
+  const back = mesh.reopen(done, agents, 0);
+  assert.equal(back.status, "open");
+  assert.equal(back.proof, undefined);
 });

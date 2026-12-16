@@ -5,12 +5,17 @@ export type ErrorCode =
   | "mismatch" // the payment is not one this server signed
   | "expired" // the lock is too old to approve
   | "cancelled"
+  | "forbidden" // the key or token does not allow this
+  | "conflict" // things have moved on since
+  | "gone" // no longer on the shared mesh
+  | "limit" // too many requests
   | "paid" // already sent, so it cannot be cancelled
   | "rejected" // Pi said no
   | "unreachable"; // Pi did not answer, or is failing
 
 const STATUS: Record<ErrorCode, number> = {
   config: 503, signin: 401, invalid: 400, mismatch: 403, expired: 409,
+  forbidden: 403, conflict: 409, gone: 404, limit: 429,
   cancelled: 409, paid: 409, rejected: 502, unreachable: 503,
 };
 

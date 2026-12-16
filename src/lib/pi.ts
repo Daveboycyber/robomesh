@@ -1,9 +1,10 @@
 /**
- * Pi Network client helpers (Production / Mainnet).
+ * Pi Network client helpers (Production / Mainnet, unless built with VITE_PI_SANDBOX=true).
  */
 import type { Operator } from "@/types";
 
 export const PI_BROWSER_URL = "https://robomeshfjx4977.pinet.com/app/";
+export const SANDBOX = import.meta.env.VITE_PI_SANDBOX === "true";
 const SDK_URL = "https://sdk.minepi.com/pi-sdk.js";
 
 export type IncompletePayment = {
@@ -55,7 +56,7 @@ export function loadPi(timeoutMs = 12000): Promise<boolean> {
     script.onerror = () => end(false);
     script.onload = async () => {
       try {
-        await window.Pi!.init({ version: "2.0", sandbox: false });
+        await window.Pi!.init({ version: "2.0", sandbox: SANDBOX });
         end(true);
       } catch (error) {
         console.warn("Pi.init failed", error);

@@ -12,9 +12,12 @@ import { openMachines } from "@/data/openMachines";
 import { seedAgents, seedLedger, seedTasks } from "@/data/seed";
 import { askForBid, readCard, tellAwarded } from "@/lib/agentLink";
 import * as mesh from "@/lib/mesh";
+import { SANDBOX } from "@/lib/pi";
 import { checkReadiness } from "@/lib/settle";
+import type { Action } from "@/lib/sharedMesh";
 import { loadDemo, saveDemo, type Demo } from "@/lib/storage";
 import { useSettlement } from "@/lib/useSettlement";
+import { useSharedMesh } from "@/lib/useSharedMesh";
 import type { Agent, Operator, Task } from "@/types";
 
 type Tab = "mesh" | "tasks" | "agents" | "ledger";
@@ -36,6 +39,8 @@ export default function App() {
   const [online, setOnline] = useState(() => navigator.onLine);
   const [service, setService] = useState<"checking" | "ready" | "nokey" | "down">("checking");
 
+  const [sharing, setSharing] = useState(false);
+
   useEffect(() => saveDemo(demo), [demo]);
 
   const change = useCallback((fn: (d: Demo) => Demo) => setDemo((d) => {
@@ -49,6 +54,7 @@ export default function App() {
   const checkService = useCallback(async () => {
     setService("checking");
     const result = await checkReadiness();
+    if (result.ok) setSharing(!!result.sharedMesh);
     setService(result.ok ? (result.apiKeyConfigured ? "ready" : "nokey") : "down");
   }, []);
   useEffect(() => {
@@ -59,6 +65,17 @@ export default function App() {
     window.addEventListener("offline", down);
     return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
   }, [checkService]);
+
+  const onProblem = useCallback((text: string) => setNotice({ text }), []);
+  const shared = useSharedMesh({ enabled: sharing && online, change, onProblem });
+  /** Change one of our tasks, on the shared mesh first if it is there. */
+  async function move(id: string, action: (next: Task) => Action, fn: (t: Task, agents: Agent[]) => Task): Promise<boolean> {
+    const task = tasks.find((t) => t.id === id);
+    const next = task && fn(task, agents);
+    if (!task || !next || next === task || !(await shared.act(task, action(next)))) return false;
+    changeTask(id, fn);
+    return true;
+  }
 
   // Agents answer over time, or do not answer at all
   const waiting = tasks.some((t) => t.waiting?.length);
@@ -129,15 +146,16 @@ export default function App() {
         ...d,
         tasks: d.tasks.map((t) => (t.id === p.taskId ? { ...t, status: "settled" as const } : t)),
         ledger: d.ledger.some((l) => l.id === p.paymentId) ? d.ledger : [
-          { id: p.paymentId!, text: `${p.agent} settled “${p.title}” for ${p.requester}`, pi: p.amount, at: Date.now(), taskId: p.taskId },
+          { id: p.paymentId!, text: `${p.agent} settled “${p.title}” for ${p.requester}`, pi: p.amount, at: Date.now(), taskId: p.taskId, txid: p.txid },
           ...d.ledger,
         ],
       }));
       setNotice({ text: `Payment complete. “${p.title}” is settled.` });
     },
+    onGone: shared.forget,
     onRecovered: (old) => {
       change((d) => (d.ledger.some((l) => l.id === old.identifier) ? d : {
-        ...d, ledger: [{ id: old.identifier, text: old.memo ?? "Earlier RoboMesh payment", pi: old.amount ?? 0, at: Date.now() }, ...d.ledger],
+        ...d, ledger: [{ id: old.identifier, text: old.memo ?? "Earlier RoboMesh payment", pi: old.amount ?? 0, at: Date.now(), txid: old.transaction?.txid }, ...d.ledger],
       }));
       setNotice({ text: "An earlier Pi payment was finished and added to your ledger." });
     },
@@ -172,13 +190,14 @@ export default function App() {
     setPower(id, false); // withdraws its bids and flags any job it holds
     change((d) => ({ ...d, agents: d.agents.filter((a) => a.id !== id) }));
   }
-  function award(taskId: string, agentId: string) {
+  async function award(taskId: string, agentId: string) {
     const task = tasks.find((t) => t.id === taskId);
-    if (!task) return;
-    const won = mesh.award(task, agentId, agents);
-    changeTask(taskId, () => won);
     const agent = agents.find((a) => a.id === agentId);
-    if (!agent?.endpoint || won === task) return;
+    if (!task || !agent) return;
+    const won = mesh.award(task, agentId, agents);
+    const told = await move(taskId, () => ({ action: "award", agentId: agent.shared ? agentId : null, name: agent.name.slice(0, 40), amount: won.amount }),
+      (t, all) => mesh.award(t, agentId, all));
+    if (!told || !agent.endpoint) return;
     void tellAwarded(agent.endpoint, won).then((problem) => {
       if (problem) setNotice({ text: `${agent.name} won “${won.title}”, but it ${problem} when told. It may not have started.` });
     });
@@ -207,6 +226,7 @@ export default function App() {
   const payBlocked = !online ? "You are offline. Reconnect to settle."
     : service === "nokey" ? "Payments are not set up on this server yet." : undefined;
 
+  const elsewhere = sharing ? shared.tasks.filter((t) => t.status === "open" && !tasks.some((m) => m.shared?.id === t.id)).slice(0, 5) : [];
   const openTasks = tasks.filter((t) => t.status !== "settled" && t.status !== "cancelled").length;
   const tabs: { id: Tab; label: string }[] = [
     { id: "mesh", label: "Mesh" },
@@ -215,7 +235,7 @@ export default function App() {
     { id: "ledger", label: "Ledger" },
   ];
   const go = (next: Tab) => { setTab(next); window.scrollTo(0, 0); };
-  const paymentHasTask = payment && tasks.some((t) => t.id === payment.taskId && t.status === "working");
+  const paymentHasTask = payment && tasks.some((t) => t.id === payment.taskId && t.status === "verified");
 
   return (
     <div className="app" data-tab={tab}>
@@ -225,6 +245,7 @@ export default function App() {
           <a href="/" aria-label="RoboMesh home"><Logo /></a>
           <div className="app-actions">
             <button type="button" className="btn reset" disabled={!!payment} onClick={() => {
+              for (const t of tasks) if (t.shared && mesh.isOpen(t)) void shared.act(t, { action: "cancel" });
               setDemo(freshDemo());
               setSelectedId("atlas");
               setCapabilityFilter("");
@@ -232,6 +253,7 @@ export default function App() {
             }}>
               Reset demo
             </button>
+            {SANDBOX ? <span className="state">Pi test network</span> : null}
             {operator ? (
               <span className="operator">@{operator.username}</span>
             ) : (
@@ -305,8 +327,11 @@ export default function App() {
             </p>
             <TaskForm
               blocked={blocked}
+              shared={sharing && online}
               onSubmit={(title, amount) => {
-                change((d) => ({ ...d, tasks: [mesh.openTask(title, amount, selected, need, d.agents), ...d.tasks] }));
+                const task = mesh.openTask(title, amount, selected, need, agents);
+                change((d) => ({ ...d, tasks: [task, ...d.tasks] }));
+                void shared.publish(task);
                 go("tasks");
               }}
             />
@@ -320,20 +345,31 @@ export default function App() {
               payment={payment}
               failures={settlement.failures}
               payBlocked={payBlocked}
-              onAward={award}
+              onAward={(id, agentId) => void award(id, agentId)}
               onSettle={(id) => {
                 const task = tasks.find((t) => t.id === id);
                 const agent = agents.find((a) => a.id === task?.awardedTo);
                 if (task && agent) void settlement.start(task, agent.name);
               }}
-              onRequestBetter={(id) => changeTask(id, mesh.requestBetter)}
-              onCounter={(id, limit) => changeTask(id, (t, all) => mesh.counterOffer(t, limit, all))}
-              onCancel={(id) => changeTask(id, mesh.cancel)}
-              onAskAgain={(id) => changeTask(id, (t, all) => mesh.askAgain(t, all))}
-              onReopen={(id) => changeTask(id, (t, all) => mesh.reopen(t, all))}
+              onRequestBetter={(id) => void move(id, () => ({ action: "ask" }), mesh.requestBetter)}
+              onCounter={(id, limit) => void move(id, () => ({ action: "ask", limit }), (t, all) => mesh.counterOffer(t, limit, all))}
+              onCancel={(id) => void move(id, () => ({ action: "cancel" }), mesh.cancel)}
+              onAskAgain={(id) => void move(id, () => ({ action: "ask", fresh: true }), (t, all) => mesh.askAgain(t, all))}
+              onReopen={(id) => void move(id, () => ({ action: "reopen" }), (t, all) => mesh.reopen(t, all))}
+              onDone={(id, note) => void move(id, (next) => ({ action: "done", summary: next.proof!.summary }), (t, all) => mesh.confirmDone(t, note, all))}
               onCheckPayment={() => void settlement.check()}
               onStopPayment={() => void settlement.stop()}
             />
+            {elsewhere.length ? (
+              <div className="elsewhere">
+                <h3>Elsewhere on the shared mesh</h3>
+                <ul>
+                  {elsewhere.map((t) => (
+                    <li key={t.id}><span>{t.title}<small>{t.requester}, {t.bids.length === 1 ? "1 bid" : `${t.bids.length} bids`}</small></span><strong>{t.offer.toFixed(2)} Pi</strong></li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </section>
 
           <section className="panel" data-panel="ledger">

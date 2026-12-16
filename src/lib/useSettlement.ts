@@ -25,11 +25,13 @@ type Options = {
   onOperator: (operator: Operator) => void;
   onSettled: (payment: Payment) => void;
   onRecovered: (payment: IncompletePayment) => void;
+  /** The shared mesh no longer has this task */
+  onGone: (taskId: string) => void;
 };
 
 const SENT = "Your Pi was sent. Do not pay again.";
 
-export function useSettlement({ operator, onOperator, onSettled, onRecovered }: Options) {
+export function useSettlement({ operator, onOperator, onSettled, onRecovered, onGone }: Options) {
   const [payment, setPayment] = useState<Payment | null>(() => {
     const saved = loadPayment();
     return saved && { ...saved, stage: "stuck", note: "This payment was interrupted." };
@@ -37,8 +39,8 @@ export function useSettlement({ operator, onOperator, onSettled, onRecovered }: 
   const [failures, setFailures] = useState<Record<string, { text: string; browser?: boolean }>>({});
   const current = useRef(payment);
   const attempt = useRef(0);
-  const handlers = useRef({ onSettled, onRecovered, onOperator, operator });
-  handlers.current = { onSettled, onRecovered, onOperator, operator };
+  const handlers = useRef({ onSettled, onRecovered, onGone, onOperator, operator });
+  handlers.current = { onSettled, onRecovered, onGone, onOperator, operator };
 
   const set = useCallback((next: Payment | null) => {
     current.current = next;
@@ -57,12 +59,12 @@ export function useSettlement({ operator, onOperator, onSettled, onRecovered }: 
     setFailures((f) => ({ ...f, [p.taskId]: { text, browser } }));
   }, [set]);
 
-  const succeed = useCallback((id: string) => {
+  const succeed = useCallback((id: string, txid?: string | null) => {
     const p = current.current;
     if (!p || p.paymentId !== id) return;
     attempt.current++;
     set(null);
-    handlers.current.onSettled(p);
+    handlers.current.onSettled({ ...p, txid: txid ?? p.txid });
   }, [set]);
 
   const stuck = useCallback((id: string, text: string) => {
@@ -78,7 +80,7 @@ export function useSettlement({ operator, onOperator, onSettled, onRecovered }: 
     patch({ stage: "checking" });
     const result = await withRetry(() => resumePayment(id, current.current?.txid));
     if (current.current?.paymentId !== id) return;
-    if (result.ok && result.fulfilled) succeed(id);
+    if (result.ok && result.fulfilled) succeed(id, result.txid);
     else if (result.ok) stuck(id, "Pi has not received a payment for this yet. Finish it in your Pi wallet, or cancel it.");
     else if (result.code === "cancelled") fail("The payment was cancelled. Nothing was charged.");
     else stuck(id, `${result.error} We could not check this payment.`);
@@ -87,7 +89,7 @@ export function useSettlement({ operator, onOperator, onSettled, onRecovered }: 
   const confirm = useCallback(async (id: string, txid: string) => {
     patch({ stage: "confirming", txid });
     const result = await withRetry(() => completePayment(id, txid));
-    if (result.ok) succeed(id);
+    if (result.ok) succeed(id, result.txid);
     else stuck(id, `${result.error} The payment is not confirmed yet.`);
   }, [patch, succeed, stuck]);
 
@@ -103,7 +105,7 @@ export function useSettlement({ operator, onOperator, onSettled, onRecovered }: 
         await check();
       } else {
         const resumed = await withRetry(() => resumePayment(old.identifier, txid));
-        if (resumed.ok && resumed.fulfilled) handlers.current.onRecovered(old);
+        if (resumed.ok && resumed.fulfilled) handlers.current.onRecovered({ ...old, transaction: { txid: resumed.txid ?? txid } });
         else {
           const cleared = resumed.ok ? await withRetry(() => cancelPayment(old.identifier)) : resumed;
           if (!cleared.ok && cleared.code !== "cancelled") {
@@ -117,7 +119,7 @@ export function useSettlement({ operator, onOperator, onSettled, onRecovered }: 
   }, [check, patch]);
 
   const start = useCallback(async (task: Task, agent: string) => {
-    if (current.current || task.status !== "working") return;
+    if (current.current || task.status !== "verified") return;
     const mine = ++attempt.current;
     const live = () => attempt.current === mine;
     setFailures(({ [task.id]: _, ...rest }) => rest);
@@ -127,6 +129,7 @@ export function useSettlement({ operator, onOperator, onSettled, onRecovered }: 
     });
 
     let who = handlers.current.operator;
+    let shared = task.shared;
     const lockFor = async (renew: boolean) => {
       if (!who || renew) {
         patch({ stage: "signin" });
@@ -137,12 +140,17 @@ export function useSettlement({ operator, onOperator, onSettled, onRecovered }: 
       }
       const token = who.accessToken;
       patch({ stage: "locking" });
-      const result = await withRetry(() => lockSettlement({ title: task.title, amount: task.amount, awardedAgent: agent }, token));
+      const result = await withRetry(() => lockSettlement({ title: task.title, amount: task.amount, awardedAgent: agent, task: shared }, token));
       return live() ? result : null;
     };
     let lock = await lockFor(false);
     // The Pi sign-in can expire while the page stays open: renew it once.
     if (lock && !lock.ok && lock.code === "signin") lock = await lockFor(true);
+    if (lock && !lock.ok && lock.code === "gone") {
+      shared = undefined;
+      handlers.current.onGone(task.id);
+      lock = await lockFor(false);
+    }
     if (!lock) return;
     if (!lock.ok) return fail(`${lock.error} Nothing was charged.`);
     if (!window.Pi?.createPayment) return fail("Pi payments only work inside Pi Browser. Nothing was charged.", true);
@@ -150,7 +158,7 @@ export function useSettlement({ operator, onOperator, onSettled, onRecovered }: 
     patch({ stage: "opening", intentId: lock.intentId, amount: lock.amount });
     try {
       window.Pi.createPayment(
-        { amount: lock.amount, memo: lock.memo, metadata: { intentId: lock.intentId, issuedAt: lock.issuedAt, proof: lock.proof } },
+        { amount: lock.amount, memo: lock.memo, metadata: { intentId: lock.intentId, issuedAt: lock.issuedAt, proof: lock.proof, ...(lock.taskId ? { taskId: lock.taskId } : {}) } },
         {
           onReadyForServerApproval: async (id) => {
             // Given up on already: leave it unapproved, so it cannot be paid.

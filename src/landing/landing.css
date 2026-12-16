@@ -73,7 +73,7 @@ h2 { font-size: clamp(31px, 4vw, 52px); }
 .fine { margin-top: 36px; max-width: 78ch; color: var(--steel); font-size: 15px; }
 .code pre { margin: 0; padding: 20px; overflow-x: auto; font: 14px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: #e4ddd6; }
 
-.flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 48px; }
+.flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 48px; }
 .flow li { position: relative; padding: 34px 28px 0 0; border-top: 3px solid var(--orange); }
 .flow li::before { content: ""; position: absolute; top: -11px; left: 0; width: 19px; height: 19px; border-radius: 50%; background: var(--graphite); border: 4px solid var(--bone); }
 .flow li:last-child::before { background: var(--orange); }

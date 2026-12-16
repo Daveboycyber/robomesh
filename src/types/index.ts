@@ -5,6 +5,7 @@ export type TaskStatus =
   | "negotiating"
   | "awarded"
   | "working"
+  | "verified"
   | "settled"
   | "cancelled";
 
@@ -22,6 +23,8 @@ export interface Agent {
   look?: "mover" | "drone" | "courier" | "arm" | "crane" | "rover" | "disc" | "agent" | "unit";
   /** Web address of a real agent. Without one the agent is simulated. */
   endpoint?: string;
+  /** Joined through the shared mesh and bids for itself */
+  shared?: boolean;
   /** Open-source project this simulated agent is modelled on */
   repo?: string;
 }
@@ -33,6 +36,8 @@ export interface Bid {
   note?: string;
   round: number;
   active: boolean;
+  /** When the shared mesh received it */
+  at?: number;
 }
 
 export type NegotiationEventType =
@@ -41,6 +46,7 @@ export type NegotiationEventType =
   | "counter"
   | "revise"
   | "award"
+  | "done"
   | "cancel"
   | "silent"
   | "offline";
@@ -61,6 +67,16 @@ export interface Invite {
   remote?: boolean;
   /** The most the requester will pay, when this is a counter-offer */
   limit?: number;
+}
+
+/** Who said the work is done, and what they said. The digest is a SHA-256 fingerprint of it. */
+export interface Proof {
+  summary: string;
+  telemetry?: string;
+  outputHash?: string;
+  digest?: string;
+  at: number;
+  by: "agent" | "operator";
 }
 
 export interface Task {
@@ -86,6 +102,9 @@ export interface Task {
   round: number;
   history: NegotiationEvent[];
   awardedTo?: string;
+  proof?: Proof;
+  /** Its id on the shared mesh, and the key that lets this browser change it there */
+  shared?: { id: string; key: string };
   createdAt: number;
 }
 
@@ -95,6 +114,8 @@ export interface LedgerEntry {
   pi: number;
   at: number;
   taskId?: string;
+  /** Pi transaction, once paid */
+  txid?: string;
 }
 
 export interface Operator {

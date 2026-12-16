@@ -9,7 +9,7 @@ export interface PiPayment {
   amount?: number;
   memo?: string;
   direction?: string;
-  metadata?: { intentId?: unknown; issuedAt?: unknown; proof?: unknown } | null;
+  metadata?: { intentId?: unknown; issuedAt?: unknown; proof?: unknown; taskId?: unknown } | null;
   status?: {
     developer_approved?: boolean;
     developer_completed?: boolean;

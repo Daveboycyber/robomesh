@@ -1,11 +1,11 @@
 export type Failure = { ok: false; error: string; code?: string; retry?: boolean };
-export type SettlementLock = { ok: true; intentId: string; issuedAt: number; amount: number; memo: string; proof: string };
-export type SettlementResult = { ok: true; fulfilled?: boolean; already?: boolean } | Failure;
+export type SettlementLock = { ok: true; intentId: string; issuedAt: number; amount: number; memo: string; proof: string; taskId?: string };
+export type SettlementResult = { ok: true; fulfilled?: boolean; already?: boolean; txid?: string | null } | Failure;
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** Every call ends in a result, never an exception and never an endless wait. */
-async function request<T extends { ok: true }>(path: string, body?: unknown, timeoutMs = 35000, accessToken?: string): Promise<T | Failure> {
+export async function request<T extends { ok: true }>(path: string, body?: unknown, timeoutMs = 35000, accessToken?: string): Promise<T | Failure> {
   if (!navigator.onLine) return { ok: false, code: "offline", retry: true, error: "You are offline." };
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeoutMs);
@@ -46,9 +46,9 @@ export async function withRetry<T extends { ok: true }>(call: () => Promise<T | 
 }
 
 export const checkReadiness = () =>
-  request<{ ok: true; apiKeyConfigured: boolean }>("/api/readiness", undefined, 8000);
+  request<{ ok: true; apiKeyConfigured: boolean; sharedMesh?: boolean }>("/api/readiness", undefined, 8000);
 
-export const lockSettlement = (input: { title: string; amount: number; awardedAgent: string }, accessToken: string) =>
+export const lockSettlement = (input: { title: string; amount: number; awardedAgent: string; task?: { id: string; key: string } }, accessToken: string) =>
   request<SettlementLock>("/api/settlement", input, 15000, accessToken);
 
 export const approvePayment = (paymentId: string) => request<SettlementResult & { ok: true }>("/api/approve", { paymentId });

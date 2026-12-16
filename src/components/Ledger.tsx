@@ -18,6 +18,7 @@ export function Ledger({ entries }: LedgerProps) {
             <time dateTime={new Date(r.at).toISOString()}>
               {new Date(r.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
             </time>
+            {r.txid ? <small title={r.txid}>Pi transaction {r.txid.length > 16 ? `${r.txid.slice(0, 8)}…${r.txid.slice(-6)}` : r.txid}</small> : null}
           </span>
           <strong>{r.pi.toFixed(2)} Pi</strong>
         </li>

@@ -7,6 +7,8 @@ import type { BidReply } from "./agentLink";
 
 export const MAX_ROUNDS = 5;
 export const REPLY_WINDOW_MS = 6000;
+/** Agents on the shared mesh check for work every few seconds, so they get longer. */
+export const SHARED_WINDOW_MS = 12000;
 export const MIN_PI = 0.05;
 export const MAX_PI = 10000;
 
@@ -16,7 +18,7 @@ const round2 = (n: number) => Math.max(MIN_PI, +n.toFixed(2));
 export const isOpen = (t: Task) => t.status === "open" || t.status === "negotiating";
 const nameOf = (agents: Agent[], id: string) => agents.find((a) => a.id === id)?.name ?? "An agent";
 
-function event(type: NegotiationEvent["type"], message: string, round: number): NegotiationEvent {
+export function says(type: NegotiationEvent["type"], message: string, round: number): NegotiationEvent {
   return { id: uid("h"), at: Date.now(), type, message, round };
 }
 
@@ -34,6 +36,8 @@ export function withStatus(agents: Agent[], tasks: Task[]): Agent[] {
   });
 }
 
+/** Decides its own prices, rather than being simulated here. */
+const isLive = (a: Agent) => !!(a.endpoint || a.shared);
 const canAnswer = (a: Agent) => a.status === "idle" || a.status === "negotiating";
 
 /** Ask up to three agents for a price, free ones first. Busy and offline agents will not answer. */
@@ -43,14 +47,14 @@ function invite(task: Task, agents: Agent[], now: number): Pick<Task, "waiting" 
     .filter((a) => a.id !== task.requesterId && a.name !== task.requester)
     .filter((a) => !need || a.capabilities.some((c) => c.toLowerCase().includes(need)))
     .sort((a, b) => Number(canAnswer(b)) - Number(canAnswer(a)))
-    .slice(0, 3);
+    .filter((a, _, all) => (a.shared ? canAnswer(a) : all.filter((x) => !x.shared).indexOf(a) < 3));
   return {
     waiting: pool.map((a, i) => ({
       agentId: a.id,
-      ...(a.endpoint && canAnswer(a) ? { remote: true } : {}),
-      replyAt: canAnswer(a) && !a.endpoint ? now + 700 + i * 800 + Math.random() * 500 : null,
+      ...(isLive(a) && canAnswer(a) ? { remote: true } : {}),
+      replyAt: canAnswer(a) && !isLive(a) ? now + 700 + i * 800 + Math.random() * 500 : null,
     })),
-    waitUntil: now + REPLY_WINDOW_MS,
+    waitUntil: now + (pool.some((a) => a.shared) ? SHARED_WINDOW_MS : REPLY_WINDOW_MS),
   };
 }
 
@@ -64,7 +68,7 @@ export function openTask(title: string, offer: number, requester: Agent, need: s
     id: uid("t"), title, requester: requester.name, requesterId: requester.id,
     amount: offer, offer, status: "open", bids: [], round: 1, createdAt: now,
     needs: need.trim().toLowerCase() || undefined,
-    history: [event("opened", `Task opened at ${money(offer)}`, 1)],
+    history: [says("opened", `Task opened at ${money(offer)}`, 1)],
   };
   return { ...task, ...invite(task, agents, now) };
 }
@@ -87,11 +91,11 @@ export function tick(task: Task, agents: Agent[], now: number): Task {
   }));
   const history = [
     ...task.history,
-    ...bids.map((b) => event("bid", `${nameOf(agents, b.agentId)} bid ${money(b.amount)}, ${b.eta}`, task.round)),
+    ...bids.map((b) => says("bid", `${nameOf(agents, b.agentId)} bid ${money(b.amount)}, ${b.eta}`, task.round)),
     ...(over ? left.map((w) => {
       const a = agents.find((x) => x.id === w.agentId);
       const why = a?.status === "offline" ? "is offline" : a?.status === "working" ? "is busy with another job" : "did not answer in time";
-      return event("silent", `${a?.name ?? "An agent"} ${why}`, task.round);
+      return says("silent", `${a?.name ?? "An agent"} ${why}`, task.round);
     }) : []),
   ];
   return { ...task, bids: [...task.bids, ...bids], history, waiting: over || !left.length ? undefined : left, waitUntil: over || !left.length ? undefined : task.waitUntil };
@@ -105,7 +109,7 @@ export function deliver(task: Task, agentId: string, round: number, reply: BidRe
   const base = { ...task, waiting: left.length ? left : undefined, waitUntil: left.length ? task.waitUntil : undefined };
   const name = nameOf(agents, agentId);
   const say = (type: NegotiationEvent["type"], message: string, bids = task.bids): Task =>
-    ({ ...base, bids, history: [...task.history, event(type, message, round)] });
+    ({ ...base, bids, history: [...task.history, says(type, message, round)] });
 
   if (reply.kind === "lost") return say("silent", `${name} ${reply.why}`);
   const without = task.bids.map((b) => (b.agentId === agentId ? { ...b, active: false } : b));
@@ -118,14 +122,14 @@ export function deliver(task: Task, agentId: string, round: number, reply: BidRe
 
 /** Real agents are asked again over the network; their current bid stands until they answer. */
 function askRemotes(active: Bid[], agents: Agent[], limit?: number): Pick<Task, "waiting" | "waitUntil"> {
-  const remotes = active.filter((b) => agents.some((a) => a.id === b.agentId && a.endpoint));
+  const remotes = active.filter((b) => agents.some((a) => a.id === b.agentId && isLive(a)));
   if (!remotes.length) return {};
   return {
     waiting: remotes.map((b) => ({ agentId: b.agentId, replyAt: null, remote: true, limit })),
-    waitUntil: Date.now() + REPLY_WINDOW_MS,
+    waitUntil: Date.now() + (remotes.some((b) => agents.some((a) => a.id === b.agentId && a.shared)) ? SHARED_WINDOW_MS : REPLY_WINDOW_MS),
   };
 }
-const isRemote = (agents: Agent[], id: string) => agents.some((a) => a.id === id && a.endpoint);
+const isRemote = (agents: Agent[], id: string) => agents.some((a) => a.id === id && isLive(a));
 
 /** Try again after nobody answered, or after every bidder left. */
 export function askAgain(task: Task, agents: Agent[], now = Date.now()): Task {
@@ -134,7 +138,7 @@ export function askAgain(task: Task, agents: Agent[], now = Date.now()): Task {
     ...task, ...invite(task, agents, now), status: "open",
     counterAmount: undefined,
     bids: task.bids.map((b) => ({ ...b, active: false })),
-    history: [...task.history, event("opened", `Asked the mesh again at ${money(task.amount)}`, task.round)],
+    history: [...task.history, says("opened", `Asked the mesh again at ${money(task.amount)}`, task.round)],
   };
 }
 
@@ -152,8 +156,8 @@ export function requestBetter(task: Task, agents: Agent[]): Task {
     bids: [...task.bids.map((b) => ({ ...b, active: false })), ...revised],
     history: [
       ...task.history,
-      event("revise", `${task.requester} asked for better terms`, round),
-      ...revised.filter((b) => !isRemote(agents, b.agentId)).map((b) => event("bid", `${nameOf(agents, b.agentId)} revised to ${money(b.amount)}, ${b.eta}`, round)),
+      says("revise", `${task.requester} asked for better terms`, round),
+      ...revised.filter((b) => !isRemote(agents, b.agentId)).map((b) => says("bid", `${nameOf(agents, b.agentId)} revised to ${money(b.amount)}, ${b.eta}`, round)),
     ],
   };
 }
@@ -174,8 +178,8 @@ export function counterOffer(task: Task, limit: number, agents: Agent[]): Task {
     bids: [...task.bids.map((b) => ({ ...b, active: false })), ...revised],
     history: [
       ...task.history,
-      event("counter", `${task.requester} will pay ${money(limit)} at most`, round),
-      ...revised.map((b) => event(b.active ? "bid" : "revise",
+      says("counter", `${task.requester} will pay ${money(limit)} at most`, round),
+      ...revised.map((b) => says(b.active ? "bid" : "revise",
         b.active ? `${nameOf(agents, b.agentId)} offers ${money(b.amount)}` : `${nameOf(agents, b.agentId)} withdrew`, round)),
     ],
   };
@@ -188,17 +192,27 @@ export function award(task: Task, agentId: string, agents: Agent[]): Task {
     ...task, status: "working", awardedTo: agentId, offer: task.offer ?? task.amount, amount: bid.amount,
     waiting: undefined, waitUntil: undefined,
     bids: task.bids.map((b) => ({ ...b, active: false })),
-    history: [...task.history, event("award", `Awarded to ${nameOf(agents, agentId)} at ${money(bid.amount)}`, task.round)],
+    history: [...task.history, says("award", `Awarded to ${nameOf(agents, agentId)} at ${money(bid.amount)}`, task.round)],
+  };
+}
+
+/** The operator confirms the work, when the agent has no way to report it itself. */
+export function confirmDone(task: Task, note: string, agents: Agent[]): Task {
+  if (task.status !== "working") return task;
+  const summary = note.trim() || `${nameOf(agents, task.awardedTo ?? "")} finished the job`;
+  return {
+    ...task, status: "verified", proof: { summary, at: Date.now(), by: "operator" },
+    history: [...task.history, says("done", `${task.requester} confirmed the work is done`, task.round)],
   };
 }
 
 /** Take a job back from an agent that dropped out, and ask everyone else. */
 export function reopen(task: Task, agents: Agent[], now = Date.now()): Task {
-  if (task.status !== "working") return task;
+  if (task.status !== "working" && task.status !== "verified") return task;
   const open: Task = {
-    ...task, status: "open", awardedTo: undefined, amount: task.offer ?? task.amount,
+    ...task, status: "open", awardedTo: undefined, proof: undefined, amount: task.offer ?? task.amount,
     round: 1, counterAmount: undefined,
-    history: [...task.history, event("opened", `Taken back from ${nameOf(agents, task.awardedTo ?? "")} and reopened`, 1)],
+    history: [...task.history, says("opened", `Taken back from ${nameOf(agents, task.awardedTo ?? "")} and reopened`, 1)],
   };
   return { ...open, ...invite(open, agents, now) };
 }
@@ -208,7 +222,7 @@ export function cancel(task: Task): Task {
   return {
     ...task, status: "cancelled", waiting: undefined, waitUntil: undefined,
     bids: task.bids.map((b) => ({ ...b, active: false })),
-    history: [...task.history, event("cancel", `Cancelled by ${task.requester}`, task.round)],
+    history: [...task.history, says("cancel", `Cancelled by ${task.requester}`, task.round)],
   };
 }
 
@@ -220,7 +234,7 @@ export function dropAgent(task: Task, agent: Agent): Task {
   return {
     ...task,
     bids: task.bids.map((b) => (b.agentId === agent.id ? { ...b, active: false } : b)),
-    history: [...task.history, event("offline", `${agent.name} lost its connection${bidding ? ", bid withdrawn" : ""}`, task.round)],
+    history: [...task.history, says("offline", `${agent.name} lost its connection${bidding ? ", bid withdrawn" : ""}`, task.round)],
   };
 }
 

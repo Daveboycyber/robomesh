@@ -14,6 +14,8 @@ interface Props {
 
 const README = "https://github.com/Daveboycyber/RoboMesh#connect-your-own-robot-or-agent";
 
+const SHARED = "https://github.com/Daveboycyber/RoboMesh#join-the-shared-mesh";
+
 export function AddAgent({ agents, onAdd }: Props) {
   const [way, setWay] = useState<Way | null>(null);
   const add = (agent: NewAgent) => { onAdd(agent); setWay(null); };
@@ -61,7 +63,8 @@ function Connect({ agents, onAdd }: Props) {
     <form onSubmit={submit} noValidate>
       <p className="hint">
         A real robot or agent joins with a web address that speaks the RoboMesh protocol. It sets its own prices.{" "}
-        <a href={README} target="_blank" rel="noreferrer">How to build one</a>
+        <a href={README} target="_blank" rel="noreferrer">How to build one</a>. If it has no web address, it can{" "}
+        <a href={SHARED} target="_blank" rel="noreferrer">join the shared mesh</a> instead.
       </p>
       <label className="field">
         Agent address

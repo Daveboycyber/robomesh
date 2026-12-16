@@ -1,6 +1,7 @@
 import { Body, Controller, HttpCode, Inject, Post, UseGuards } from "@nestjs/common";
 import { JsonOnlyGuard } from "../common/json-only.guard.js";
 import { ZodPipe } from "../common/zod.pipe.js";
+import { MeshService } from "../mesh/mesh.service.js";
 import { PiUid, PiUserGuard } from "../pi/pi-user.guard.js";
 import { LockService } from "./lock.service.js";
 import {
@@ -15,14 +16,16 @@ export class PaymentsController {
   constructor(
     @Inject(PaymentsService) private readonly payments: PaymentsService,
     @Inject(LockService) private readonly locks: LockService,
+    @Inject(MeshService) private readonly mesh: MeshService,
   ) {}
 
   /** Lock an amount for the signed-in Pi user. Only a payment matching it can be approved. */
   @Post("settlement")
   @HttpCode(200)
   @UseGuards(PiUserGuard)
-  settlement(@Body(new ZodPipe(settlementSchema)) body: SettlementInput, @PiUid() uid: string) {
-    return this.locks.create(body.title, body.amount, uid);
+  async settlement(@Body(new ZodPipe(settlementSchema)) body: SettlementInput, @PiUid() uid: string) {
+    if (body.task) await this.mesh.assertPayable(body.task.id, body.task.key, body.amount);
+    return this.locks.create(body.title, body.amount, uid, body.task?.id);
   }
 
   @Post("approve")
