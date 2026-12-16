@@ -18,6 +18,12 @@ export interface Agent {
   x: number;
   y: number;
   reputation?: number;
+  /** How it is drawn; worked out from its capabilities when missing */
+  look?: "mover" | "drone" | "courier" | "arm" | "crane" | "rover" | "disc" | "agent" | "unit";
+  /** Web address of a real agent. Without one the agent is simulated. */
+  endpoint?: string;
+  /** Open-source project this simulated agent is modelled on */
+  repo?: string;
 }
 
 export interface Bid {
@@ -35,7 +41,9 @@ export type NegotiationEventType =
   | "counter"
   | "revise"
   | "award"
-  | "cancel";
+  | "cancel"
+  | "silent"
+  | "offline";
 
 export interface NegotiationEvent {
   id: string;
@@ -45,14 +53,32 @@ export interface NegotiationEvent {
   round: number;
 }
 
+/** replyAt is null when the agent was busy or offline when asked, so no answer is coming. */
+export interface Invite {
+  agentId: string;
+  replyAt: number | null;
+  /** A real agent: the answer comes from its own address */
+  remote?: boolean;
+  /** The most the requester will pay, when this is a counter-offer */
+  limit?: number;
+}
+
 export interface Task {
   id: string;
   title: string;
   description?: string;
   requester: string;
   requesterId?: string;
-  /** Original offer / budget ceiling */
+  /** The offer while open; the awarded bid once awarded */
   amount: number;
+  /** The original offer, kept so a job can be reopened */
+  offer?: number;
+  /** Capability the job needs, if one was chosen */
+  needs?: string;
+  /** Agents asked to bid that have not answered yet */
+  waiting?: Invite[];
+  /** When the mesh stops waiting for answers */
+  waitUntil?: number;
   /** Optional counter ceiling set by requester */
   counterAmount?: number;
   status: TaskStatus;
@@ -73,14 +99,6 @@ export interface LedgerEntry {
 
 export interface Operator {
   username: string;
-  uid?: string;
-  accessToken?: string;
-}
-
-export interface MeshState {
-  agents: Agent[];
-  tasks: Task[];
-  ledger: LedgerEntry[];
-  selectedAgentId: string | null;
-  operator: Operator | null;
+  uid: string;
+  accessToken: string;
 }

@@ -1,5 +1,7 @@
-import { FormEvent, useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { Agent } from "@/types";
+import { MachineIcon } from "@/brand/Machines";
+import { AddAgent, type NewAgent } from "./AddAgent";
 
 const SUGGESTED_CAPS = [
   "lift",
@@ -22,7 +24,7 @@ interface AgentRegistryProps {
   capabilityFilter: string;
   onFilterChange: (cap: string) => void;
   onSelect: (id: string) => void;
-  onRegister: (agent: Omit<Agent, "id" | "x" | "y" | "status" | "reputation">) => void;
+  onRegister: (agent: NewAgent) => void;
 }
 
 export function AgentRegistry({
@@ -33,12 +35,6 @@ export function AgentRegistry({
   onSelect,
   onRegister,
 }: AgentRegistryProps) {
-  const [name, setName] = useState("");
-  const [maker, setMaker] = useState("");
-  const [role, setRole] = useState("");
-  const [capsInput, setCapsInput] = useState("");
-  const [showForm, setShowForm] = useState(false);
-
   const allCaps = useMemo(() => {
     const set = new Set<string>();
     agents.forEach((a) => a.capabilities.forEach((c) => set.add(c)));
@@ -54,66 +50,30 @@ export function AgentRegistry({
     );
   }, [agents, capabilityFilter]);
 
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!name.trim() || !maker.trim() || !role.trim()) return;
-    const capabilities = capsInput
-      .split(/[,\s]+/)
-      .map((c) => c.trim().toLowerCase())
-      .filter(Boolean);
-    onRegister({
-      name: name.trim(),
-      maker: maker.trim(),
-      role: role.trim(),
-      capabilities: capabilities.length ? capabilities : ["general"],
-    });
-    setName("");
-    setMaker("");
-    setRole("");
-    setCapsInput("");
-    setShowForm(false);
-  }
-
   return (
     <div>
-      <div className="row" style={{ marginBottom: 8 }}>
-        <label className="field" style={{ margin: 0, flex: 1 }}>
-          Discover by capability
-          <input
-            value={capabilityFilter}
-            onChange={(e) => onFilterChange(e.target.value)}
-            placeholder="e.g. aerial, pallet, lift"
-            list="cap-suggestions"
-          />
-          <datalist id="cap-suggestions">
-            {allCaps.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-        </label>
-      </div>
+      <label className="field">
+        Find by capability
+        <input
+          value={capabilityFilter}
+          onChange={(e) => onFilterChange(e.target.value)}
+          placeholder="aerial, pallet, lift"
+          list="cap-suggestions"
+        />
+      </label>
+      <datalist id="cap-suggestions">
+        {allCaps.map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
 
-      {capabilityFilter && (
-        <p className="mono" style={{ margin: "0 0 8px" }}>
-          {filtered.length} agent{filtered.length === 1 ? "" : "s"} match “{capabilityFilter}”
-          {" · "}
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            style={{ minHeight: 24, padding: "0 6px" }}
-            onClick={() => onFilterChange("")}
-          >
-            Clear
-          </button>
-        </p>
-      )}
-
-      <div className="cap-chips">
+      <div className="chips scroll-x">
         {allCaps.slice(0, 12).map((c) => (
           <button
             key={c}
             type="button"
-            className={`cap-chip${capabilityFilter === c ? " on" : ""}`}
+            className="chip"
+            aria-pressed={capabilityFilter === c}
             onClick={() => onFilterChange(capabilityFilter === c ? "" : c)}
           >
             {c}
@@ -121,85 +81,36 @@ export function AgentRegistry({
         ))}
       </div>
 
-      <div className="registry-list">
-        {filtered.length === 0 ? (
-          <p className="empty">No agents match this capability.</p>
-        ) : (
-          filtered.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              className={`registry-item${a.id === selectedId ? " on" : ""}`}
-              onClick={() => onSelect(a.id)}
-            >
-              <div className="row">
-                <strong>{a.name}</strong>
-                <span className={`status-pill ${a.status === "idle" ? "" : a.status}`}>
-                  {a.status}
-                </span>
-              </div>
-              <p className="mono" style={{ margin: "4px 0 0" }}>
-                {a.maker} · {a.role}
-                {a.reputation != null ? ` · ★ ${a.reputation.toFixed(1)}` : ""}
-              </p>
-              <div className="cap-chips" style={{ marginTop: 6 }}>
-                {a.capabilities.map((c) => (
-                  <span key={c} className="cap-chip static">
-                    {c}
-                  </span>
-                ))}
-              </div>
-            </button>
-          ))
-        )}
-      </div>
-
-      {!showForm ? (
-        <button
-          type="button"
-          className="btn btn-primary"
-          style={{ marginTop: 12 }}
-          onClick={() => setShowForm(true)}
-        >
-          Register agent
-        </button>
+      {filtered.length === 0 ? (
+        <p className="empty">
+          No agent has “{capabilityFilter}” yet. Register one, or{" "}
+          <button type="button" className="link" onClick={() => onFilterChange("")}>
+            clear the filter
+          </button>
+          .
+        </p>
       ) : (
-        <form onSubmit={handleSubmit} style={{ marginTop: 12 }}>
-          <label className="field">
-            Name
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Atlas-8" required />
-          </label>
-          <label className="field">
-            Manufacturer
-            <input value={maker} onChange={(e) => setMaker(e.target.value)} placeholder="Northline" required />
-          </label>
-          <label className="field">
-            Role
-            <input value={role} onChange={(e) => setRole(e.target.value)} placeholder="Warehouse mover" required />
-          </label>
-          <label className="field">
-            Capabilities (comma-separated)
-            <input
-              value={capsInput}
-              onChange={(e) => setCapsInput(e.target.value)}
-              placeholder="lift, navigate-indoor, pallet"
-              list="cap-suggestions"
-            />
-          </label>
-          <div className="row" style={{ marginTop: 12, gap: 8 }}>
-            <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>
-              Add to mesh
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => setShowForm(false)}
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
+        <ul className="agents">
+          {filtered.map((a) => (
+            <li key={a.id}>
+              <button type="button" aria-pressed={a.id === selectedId} onClick={() => onSelect(a.id)}>
+                <MachineIcon agent={a} size={68} />
+                <span className="agent-text">
+                  <strong>{a.name}</strong>
+                  <span>{a.role}, {a.maker}{a.endpoint ? ", live" : ""}</span>
+                  <span>{a.capabilities.join(", ")}</span>
+                </span>
+                <span className="agent-side">
+                  <span className={`state ${a.status}`}>{a.status}</span>
+                  {a.reputation != null ? <span>{a.reputation.toFixed(1)} / 5</span> : null}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
+
+      <AddAgent agents={agents} onAdd={onRegister} />
     </div>
   );
 }

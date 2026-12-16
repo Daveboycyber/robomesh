@@ -6,15 +6,20 @@ interface LedgerProps {
 
 export function Ledger({ entries }: LedgerProps) {
   if (entries.length === 0) {
-    return <p className="empty">Settlements will appear here.</p>;
+    return <p className="empty">Nothing settled yet. Settled tasks are listed here.</p>;
   }
 
   return (
-    <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+    <ul className="ledger">
       {entries.map((r) => (
-        <li className="row" style={{ marginTop: 8 }} key={r.id}>
-          <span className="mono">{r.text}</span>
-          <span className="ok">{r.pi.toFixed(2)} π</span>
+        <li key={r.id}>
+          <span>
+            {r.text}
+            <time dateTime={new Date(r.at).toISOString()}>
+              {new Date(r.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
+            </time>
+          </span>
+          <strong>{r.pi.toFixed(2)} Pi</strong>
         </li>
       ))}
     </ul>

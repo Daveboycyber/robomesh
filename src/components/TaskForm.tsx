@@ -1,43 +1,58 @@
 import { FormEvent, useState } from "react";
+import { parsePi } from "@/lib/mesh";
 
 interface TaskFormProps {
+  /** Why a task cannot be posted right now, if it cannot */
+  blocked?: string;
   onSubmit: (title: string, amount: number) => void;
-  disabled?: boolean;
 }
 
-export function TaskForm({ onSubmit, disabled }: TaskFormProps) {
+export function TaskForm({ blocked, onSubmit }: TaskFormProps) {
   const [title, setTitle] = useState("Relay crate to dock 2");
   const [amount, setAmount] = useState("0.8");
+  const [errors, setErrors] = useState<{ title?: string; amount?: string }>({});
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    const n = Number(amount);
-    if (!title.trim() || !(n > 0)) return;
-    onSubmit(title.trim(), n);
+    const offer = parsePi(amount);
+    const next = {
+      title: title.trim() ? undefined : "Say what needs doing.",
+      amount: "error" in offer ? offer.error : undefined,
+    };
+    setErrors(next);
+    if (next.title || "error" in offer || blocked) return;
+    onSubmit(title.trim(), offer.value);
   }
 
   return (
-    <form id="task-form" onSubmit={handleSubmit}>
+    <form id="task-form" onSubmit={handleSubmit} noValidate>
       <label className="field">
         What needs doing
         <input
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          maxLength={80}
+          onChange={(e) => { setTitle(e.target.value); setErrors((x) => ({ ...x, title: undefined })); }}
           placeholder="Describe the task"
-          disabled={disabled}
+          aria-invalid={!!errors.title}
+          aria-describedby="title-error"
         />
       </label>
+      <p className="field-error" id="title-error" role="alert">{errors.title}</p>
       <label className="field">
-        Offer (π)
+        Most you will pay (Pi)
         <input
           value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          maxLength={12}
+          onChange={(e) => { setAmount(e.target.value); setErrors((x) => ({ ...x, amount: undefined })); }}
           inputMode="decimal"
-          disabled={disabled}
+          aria-invalid={!!errors.amount}
+          aria-describedby="amount-error"
         />
       </label>
-      <button className="btn btn-primary" type="submit" disabled={disabled} style={{ marginTop: 12 }}>
-        Broadcast to mesh
+      <p className="field-error" id="amount-error" role="alert">{errors.amount}</p>
+      {blocked ? <p className="blocked" role="status">{blocked}</p> : null}
+      <button className="btn primary wide" type="submit" disabled={!!blocked}>
+        Ask the mesh for bids
       </button>
     </form>
   );

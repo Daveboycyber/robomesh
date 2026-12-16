@@ -1,68 +1,72 @@
-import type { Agent } from "@/types";
+import type { Agent, Task } from "@/types";
+import { repoUrl } from "@/data/openMachines";
+import { Scene, type SceneLink } from "@/brand/Scene";
 
 interface MeshViewProps {
   agents: Agent[];
+  tasks: Task[];
+  capabilityFilter: string;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  onPower: (id: string, online: boolean) => void;
+  onRemove: (id: string) => void;
 }
 
-export function MeshView({ agents, selectedId, onSelect }: MeshViewProps) {
+/** Links come from the tasks themselves: live bids, then the awarded agent. */
+function taskLinks(agents: Agent[], tasks: Task[]): SceneLink[] {
+  const links = new Map<string, SceneLink>();
+  for (const task of tasks) {
+    const from = task.requesterId ?? agents.find((a) => a.name === task.requester)?.id;
+    if (!from) continue;
+    if (task.status === "open" || task.status === "negotiating") {
+      for (const w of task.waiting ?? []) links.set(`${from}-${w.agentId}-ask`, { from, to: w.agentId, kind: "ask" });
+      for (const bid of task.bids) {
+        if (bid.active) links.set(`${from}-${bid.agentId}-bid`, { from, to: bid.agentId, kind: "bid" });
+      }
+    } else if (task.status === "working" && task.awardedTo) {
+      links.set(`${from}-${task.awardedTo}-won`, { from, to: task.awardedTo, kind: "won" });
+    }
+  }
+  return [...links.values()];
+}
+
+export function MeshView({ agents, tasks, capabilityFilter, selectedId, onSelect, onPower, onRemove }: MeshViewProps) {
   const selected = agents.find((a) => a.id === selectedId) ?? agents[0];
+  const q = capabilityFilter.trim().toLowerCase();
+  const matches = (a: Agent) => a.capabilities.some((c) => c.toLowerCase().includes(q));
+  const filtering = q !== "" && agents.some(matches);
 
   return (
-    <div>
-      <p className="mesh-caption">
-        {selected
-          ? `Selected: ${selected.name} · ${selected.maker} · ${selected.role}`
-          : "Select an agent"}
-      </p>
-      {selected?.capabilities?.length ? (
-        <div className="cap-chips" style={{ marginTop: 6 }}>
-          {selected.capabilities.map((c) => (
-            <span key={c} className="cap-chip static">
-              {c}
-            </span>
-          ))}
+    <>
+      <Scene
+        agents={agents}
+        links={taskLinks(agents, tasks)}
+        label="Agents on the mesh. Select one to post a task from it."
+        selectedId={selectedId}
+        onSelect={onSelect}
+        dimmed={(a) => a.status === "offline" || (filtering && !matches(a))}
+        tag={(a) => (a.status === "idle" ? null : <span className="node-tag quiet">{a.status}</span>)}
+      />
+      {selected ? (
+        <div className="selected">
+          <strong>{selected.name}</strong>
+          <span>{selected.role}, made by {selected.maker}</span>
+          <span>{selected.capabilities.join(", ")}</span>
+          <div className="selected-actions">
+            {selected.endpoint ? (
+              <span>{selected.status === "offline" ? "Lost connection, trying again" : "Connected, live"}</span>
+            ) : (
+              <button type="button" className="link" onClick={() => onPower(selected.id, selected.status === "offline")}>
+                {selected.status === "offline" ? "Bring online" : "Take offline"}
+              </button>
+            )}
+            {selected.repo ? <a href={repoUrl(selected.repo)} target="_blank" rel="noreferrer">Project on GitHub</a> : null}
+            {selected.endpoint || selected.repo ? (
+              <button type="button" className="link" onClick={() => onRemove(selected.id)}>Remove</button>
+            ) : null}
+          </div>
         </div>
       ) : null}
-      <div className="mesh" role="group" aria-label="Agent mesh">
-        <svg
-          viewBox="0 0 100 100"
-          style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
-          aria-hidden
-        >
-          {agents.map((a, i) => {
-            const b = agents[(i + 2) % agents.length];
-            if (!b) return null;
-            return (
-              <line
-                key={`${a.id}-${b.id}`}
-                x1={a.x}
-                y1={a.y}
-                x2={b.x}
-                y2={b.y}
-                stroke="#2a2e36"
-                strokeWidth="0.4"
-              />
-            );
-          })}
-        </svg>
-        {agents.map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            className={`mesh-node${a.id === selectedId ? " on" : ""}`}
-            style={{ left: `${a.x}%`, top: `${a.y}%` }}
-            onClick={() => onSelect(a.id)}
-          >
-            {a.name}
-            <small>{a.status}</small>
-          </button>
-        ))}
-      </div>
-      <p className="mono" style={{ marginTop: 8 }}>
-        {agents.length} agents on mesh
-      </p>
-    </div>
+    </>
   );
 }
