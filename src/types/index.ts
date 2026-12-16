@@ -19,8 +19,14 @@ export interface Agent {
   x: number;
   y: number;
   reputation?: number;
-  source?: "seed" | "ui" | "external";
+  /** How it is drawn; worked out from its capabilities when missing */
+  look?: "mover" | "drone" | "courier" | "arm" | "crane" | "rover" | "disc" | "agent" | "unit";
+  /** Web address of a real agent. Without one the agent is simulated. */
   endpoint?: string;
+  /** Joined through the shared mesh and bids for itself */
+  shared?: boolean;
+  /** Open-source project this simulated agent is modelled on */
+  repo?: string;
 }
 
 export interface Bid {
@@ -30,6 +36,8 @@ export interface Bid {
   note?: string;
   round: number;
   active: boolean;
+  /** When the shared mesh received it */
+  at?: number;
 }
 
 export type NegotiationEventType =
@@ -38,8 +46,10 @@ export type NegotiationEventType =
   | "counter"
   | "revise"
   | "award"
-  | "attest"
-  | "cancel";
+  | "done"
+  | "cancel"
+  | "silent"
+  | "offline";
 
 export interface NegotiationEvent {
   id: string;
@@ -49,14 +59,24 @@ export interface NegotiationEvent {
   round: number;
 }
 
-export interface ExecutionProof {
+/** replyAt is null when the agent was busy or offline when asked, so no answer is coming. */
+export interface Invite {
   agentId: string;
+  replyAt: number | null;
+  /** A real agent: the answer comes from its own address */
+  remote?: boolean;
+  /** The most the requester will pay, when this is a counter-offer */
+  limit?: number;
+}
+
+/** Who said the work is done, and what they said. The digest is a SHA-256 fingerprint of it. */
+export interface Proof {
   summary: string;
   telemetry?: string;
   outputHash?: string;
-  proofDigest: string;
-  verifiedAt: number;
-  source: "external" | "operator";
+  digest?: string;
+  at: number;
+  by: "agent" | "operator";
 }
 
 export interface Task {
@@ -65,8 +85,16 @@ export interface Task {
   description?: string;
   requester: string;
   requesterId?: string;
-  /** Original offer / budget ceiling */
+  /** The offer while open; the awarded bid once awarded */
   amount: number;
+  /** The original offer, kept so a job can be reopened */
+  offer?: number;
+  /** Capability the job needs, if one was chosen */
+  needs?: string;
+  /** Agents asked to bid that have not answered yet */
+  waiting?: Invite[];
+  /** When the mesh stops waiting for answers */
+  waitUntil?: number;
   /** Optional counter ceiling set by requester */
   counterAmount?: number;
   status: TaskStatus;
@@ -74,9 +102,9 @@ export interface Task {
   round: number;
   history: NegotiationEvent[];
   awardedTo?: string;
-  executionProof?: ExecutionProof;
-  txid?: string;
-  settledAt?: number;
+  proof?: Proof;
+  /** Its id on the shared mesh, and the key that lets this browser change it there */
+  shared?: { id: string; key: string };
   createdAt: number;
 }
 
@@ -86,33 +114,12 @@ export interface LedgerEntry {
   pi: number;
   at: number;
   taskId?: string;
+  /** Pi transaction, once paid */
   txid?: string;
 }
 
 export interface Operator {
   username: string;
-  uid?: string;
-  accessToken?: string;
-  sessionToken?: string;
-  verified?: boolean;
-}
-
-export interface PendingSettlement {
-  intentId: string;
-  taskId: string;
-  title: string;
-  requester: string;
-  awardedAgentId: string;
-  awardedAgent: string;
-  amount: number;
-  createdAt: number;
-}
-
-export interface MeshState {
-  agents: Agent[];
-  tasks: Task[];
-  ledger: LedgerEntry[];
-  selectedAgentId: string | null;
-  operator: Operator | null;
-  pendingSettlements?: Record<string, PendingSettlement>;
+  uid: string;
+  accessToken: string;
 }

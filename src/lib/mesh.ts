@@ -1,520 +1,258 @@
-import { seedAgents, seedLedger, seedTasks } from "../data/seed.ts";
-import type {
-  Agent,
-  Bid,
-  ExecutionProof,
-  LedgerEntry,
-  NegotiationEvent,
-  PendingSettlement,
-  Task,
-} from "../types/index.ts";
+/**
+ * The rules of the mesh, as plain functions: who is asked, who answers, what happens when
+ * they do not. Nothing here touches React or the network.
+ */
+import type { Agent, Bid, NegotiationEvent, Task } from "@/types";
+import type { BidReply } from "./agentLink";
 
-export const MESH_STORAGE_KEY = "robomesh:state:v1";
+export const MAX_ROUNDS = 5;
+export const REPLY_WINDOW_MS = 6000;
+/** Agents on the shared mesh check for work every few seconds, so they get longer. */
+export const SHARED_WINDOW_MS = 12000;
+export const MIN_PI = 0.05;
+export const MAX_PI = 10000;
 
-export interface PersistedMeshState {
-  agents: Agent[];
-  tasks: Task[];
-  ledger: LedgerEntry[];
-  selectedAgentId: string;
-  pendingSettlements: Record<string, PendingSettlement>;
-}
+const uid = (prefix: string) => prefix + Math.random().toString(36).slice(2, 10);
+const money = (n: number) => `${n.toFixed(2)} Pi`;
+const round2 = (n: number) => Math.max(MIN_PI, +n.toFixed(2));
+export const isOpen = (t: Task) => t.status === "open" || t.status === "negotiating";
+const nameOf = (agents: Agent[], id: string) => agents.find((a) => a.id === id)?.name ?? "An agent";
 
-export function uid(prefix: string): string {
-  return prefix + Math.random().toString(36).slice(2, 8);
-}
-
-function randomMeshPoint(): { x: number; y: number } {
-  return {
-    x: 12 + Math.random() * 76,
-    y: 14 + Math.random() * 72,
-  };
-}
-
-function makeEvent(
-  type: NegotiationEvent["type"],
-  message: string,
-  round: number
-): NegotiationEvent {
+export function says(type: NegotiationEvent["type"], message: string, round: number): NegotiationEvent {
   return { id: uid("h"), at: Date.now(), type, message, round };
 }
 
-export function createInitialMeshState(): PersistedMeshState {
+/** An agent's status follows from its jobs, so it can never be left stuck. Offline is set by hand. */
+export function withStatus(agents: Agent[], tasks: Task[]): Agent[] {
+  const working = new Set<string>(), bidding = new Set<string>();
+  for (const t of tasks) {
+    if (t.status === "working" && t.awardedTo) working.add(t.awardedTo);
+    if (isOpen(t)) t.bids.forEach((b) => b.active && bidding.add(b.agentId));
+  }
+  return agents.map((a) => {
+    const status = a.status === "offline" ? "offline"
+      : working.has(a.id) ? "working" : bidding.has(a.id) ? "negotiating" : "idle";
+    return a.status === status ? a : { ...a, status };
+  });
+}
+
+/** Decides its own prices, rather than being simulated here. */
+const isLive = (a: Agent) => !!(a.endpoint || a.shared);
+const canAnswer = (a: Agent) => a.status === "idle" || a.status === "negotiating";
+
+/** Ask up to three agents for a price, free ones first. Busy and offline agents will not answer. */
+function invite(task: Task, agents: Agent[], now: number): Pick<Task, "waiting" | "waitUntil"> {
+  const need = task.needs;
+  const pool = agents
+    .filter((a) => a.id !== task.requesterId && a.name !== task.requester)
+    .filter((a) => !need || a.capabilities.some((c) => c.toLowerCase().includes(need)))
+    .sort((a, b) => Number(canAnswer(b)) - Number(canAnswer(a)))
+    .filter((a, _, all) => (a.shared ? canAnswer(a) : all.filter((x) => !x.shared).indexOf(a) < 3));
   return {
-    agents: seedAgents.map((a) => ({ ...a, capabilities: [...a.capabilities] })),
-    tasks: seedTasks.map((t) => ({
-      ...t,
-      bids: t.bids.map((b) => ({ ...b })),
-      history: t.history.map((h) => ({ ...h })),
+    waiting: pool.map((a, i) => ({
+      agentId: a.id,
+      ...(isLive(a) && canAnswer(a) ? { remote: true } : {}),
+      replyAt: canAnswer(a) && !isLive(a) ? now + 700 + i * 800 + Math.random() * 500 : null,
     })),
-    ledger: seedLedger.map((l) => ({ ...l })),
-    selectedAgentId: seedAgents[0]?.id ?? "atlas",
-    pendingSettlements: {},
+    waitUntil: now + (pool.some((a) => a.shared) ? SHARED_WINDOW_MS : REPLY_WINDOW_MS),
   };
 }
 
-/**
- * Derive each agent's live status from active tasks so cancelling, withdrawing,
- * awarding, or settling one task never corrupts agents busy on another task.
- */
-export function reconcileAgentStatuses(agents: Agent[], tasks: Task[]): Agent[] {
-  const workingIds = new Set<string>();
-  const negotiatingIds = new Set<string>();
-
-  for (const task of tasks) {
-    if ((task.status === "working" || task.status === "awarded") && task.awardedTo) {
-      workingIds.add(task.awardedTo);
-    } else if (task.status === "open" || task.status === "negotiating") {
-      for (const bid of task.bids) {
-        if (bid.active) negotiatingIds.add(bid.agentId);
-      }
-    }
-  }
-
-  return agents.map((agent) => {
-    if (agent.status === "offline") return agent;
-    const nextStatus: Agent["status"] = workingIds.has(agent.id)
-      ? "working"
-      : negotiatingIds.has(agent.id)
-        ? "negotiating"
-        : "idle";
-    return agent.status === nextStatus ? agent : { ...agent, status: nextStatus };
-  });
+export function matching(agents: Agent[], requesterId: string, need: string) {
+  const q = need.trim().toLowerCase();
+  return agents.filter((a) => a.id !== requesterId && (!q || a.capabilities.some((c) => c.toLowerCase().includes(q))));
 }
 
-export function registerAgentInState(
-  state: PersistedMeshState,
-  input: Omit<Agent, "id" | "x" | "y" | "status" | "reputation">
-): PersistedMeshState {
-  const point = randomMeshPoint();
-  const agent: Agent = {
-    ...input,
-    id: uid("a"),
-    status: "idle",
-    reputation: 4.0,
-    source: input.source ?? "ui",
-    x: point.x,
-    y: point.y,
-  };
-  return {
-    ...state,
-    agents: [...state.agents, agent],
-    selectedAgentId: agent.id,
-  };
-}
-
-export function broadcastTaskInState(
-  state: PersistedMeshState,
-  title: string,
-  amount: number,
-  capabilityFilter: string
-): PersistedMeshState {
-  const selected =
-    state.agents.find((a) => a.id === state.selectedAgentId) ?? state.agents[0];
-  if (!selected) return state;
-
-  const pool = state.agents.filter((a) => a.id !== selected.id && a.status !== "offline");
-  const q = capabilityFilter.trim().toLowerCase();
-  const preferred = q
-    ? pool.filter((a) => a.capabilities.some((c) => c.toLowerCase().includes(q)))
-    : pool;
-  const candidates = (preferred.length ? preferred : pool).slice(0, 3);
-
-  const bids: Bid[] = candidates.map((a, i) => ({
-    agentId: a.id,
-    amount: Math.max(0.05, +(amount * (0.72 + i * 0.1)).toFixed(2)),
-    eta: `${3 + i * 3} min`,
-    round: 1,
-    active: true,
-    note: "initial",
-  }));
-
-  const history: NegotiationEvent[] = [
-    makeEvent("opened", `Task opened at ${amount.toFixed(2)} π`, 1),
-    ...bids.map((b) => {
-      const name = state.agents.find((x) => x.id === b.agentId)?.name ?? b.agentId;
-      return makeEvent("bid", `${name} bid ${b.amount.toFixed(2)} π · ${b.eta}`, 1);
-    }),
-  ];
-
+export function openTask(title: string, offer: number, requester: Agent, need: string, agents: Agent[], now = Date.now()): Task {
   const task: Task = {
-    id: uid("t"),
-    title,
-    requester: selected.name,
-    requesterId: selected.id,
-    amount,
-    status: "open",
-    bids,
-    round: 1,
-    history,
-    createdAt: Date.now(),
+    id: uid("t"), title, requester: requester.name, requesterId: requester.id,
+    amount: offer, offer, status: "open", bids: [], round: 1, createdAt: now,
+    needs: need.trim().toLowerCase() || undefined,
+    history: [says("opened", `Task opened at ${money(offer)}`, 1)],
   };
+  return { ...task, ...invite(task, agents, now) };
+}
 
-  const tasks = [task, ...state.tasks];
+/** Deliver answers that are due, and give up on agents that stayed silent. */
+export function tick(task: Task, agents: Agent[], now: number): Task {
+  if (!task.waiting?.length || !isOpen(task)) return task;
+  const over = now >= (task.waitUntil ?? 0);
+  const online = (id: string) => agents.some((a) => a.id === id && canAnswer(a));
+  const due = task.waiting.filter((w) => w.replyAt !== null && w.replyAt <= now && online(w.agentId));
+  if (!due.length && !over) return task;
+
+  const left = task.waiting.filter((w) => !due.includes(w));
+  const already = task.bids.filter((b) => b.active).length;
+  const bids: Bid[] = due.map((w, i) => ({
+    agentId: w.agentId,
+    amount: round2(task.amount * (0.72 + (already + i) * 0.1)),
+    eta: `${3 + (already + i) * 3} min`,
+    round: task.round, active: true, note: "initial",
+  }));
+  const history = [
+    ...task.history,
+    ...bids.map((b) => says("bid", `${nameOf(agents, b.agentId)} bid ${money(b.amount)}, ${b.eta}`, task.round)),
+    ...(over ? left.map((w) => {
+      const a = agents.find((x) => x.id === w.agentId);
+      const why = a?.status === "offline" ? "is offline" : a?.status === "working" ? "is busy with another job" : "did not answer in time";
+      return says("silent", `${a?.name ?? "An agent"} ${why}`, task.round);
+    }) : []),
+  ];
+  return { ...task, bids: [...task.bids, ...bids], history, waiting: over || !left.length ? undefined : left, waitUntil: over || !left.length ? undefined : task.waitUntil };
+}
+
+/** Record what a real agent answered. Late answers, and answers to a closed task, are ignored. */
+export function deliver(task: Task, agentId: string, round: number, reply: BidReply, agents: Agent[]): Task {
+  const asked = task.waiting?.find((w) => w.remote && w.agentId === agentId);
+  if (!asked || !isOpen(task) || task.round !== round) return task;
+  const left = task.waiting!.filter((w) => w !== asked);
+  const base = { ...task, waiting: left.length ? left : undefined, waitUntil: left.length ? task.waitUntil : undefined };
+  const name = nameOf(agents, agentId);
+  const say = (type: NegotiationEvent["type"], message: string, bids = task.bids): Task =>
+    ({ ...base, bids, history: [...task.history, says(type, message, round)] });
+
+  if (reply.kind === "lost") return say("silent", `${name} ${reply.why}`);
+  const without = task.bids.map((b) => (b.agentId === agentId ? { ...b, active: false } : b));
+  if (reply.kind === "decline") return say("revise", `${name} declined`, without);
+  const { amount, eta } = reply.bid;
+  const limit = asked.limit ?? task.amount;
+  if (amount > limit) return say("revise", `${name} asked for ${money(amount)}, over the ${money(limit)} limit`, asked.limit ? without : task.bids);
+  return say("bid", `${name} bid ${money(amount)}, ${eta}`, [...without, { agentId, amount, eta, round, active: true }]);
+}
+
+/** Real agents are asked again over the network; their current bid stands until they answer. */
+function askRemotes(active: Bid[], agents: Agent[], limit?: number): Pick<Task, "waiting" | "waitUntil"> {
+  const remotes = active.filter((b) => agents.some((a) => a.id === b.agentId && isLive(a)));
+  if (!remotes.length) return {};
   return {
-    ...state,
-    tasks,
-    agents: reconcileAgentStatuses(state.agents, tasks),
+    waiting: remotes.map((b) => ({ agentId: b.agentId, replyAt: null, remote: true, limit })),
+    waitUntil: Date.now() + (remotes.some((b) => agents.some((a) => a.id === b.agentId && a.shared)) ? SHARED_WINDOW_MS : REPLY_WINDOW_MS),
+  };
+}
+const isRemote = (agents: Agent[], id: string) => agents.some((a) => a.id === id && isLive(a));
+
+/** Try again after nobody answered, or after every bidder left. */
+export function askAgain(task: Task, agents: Agent[], now = Date.now()): Task {
+  if (!isOpen(task) || task.waiting?.length) return task;
+  return {
+    ...task, ...invite(task, agents, now), status: "open",
+    counterAmount: undefined,
+    bids: task.bids.map((b) => ({ ...b, active: false })),
+    history: [...task.history, says("opened", `Asked the mesh again at ${money(task.amount)}`, task.round)],
   };
 }
 
-export function requestBetterInState(
-  state: PersistedMeshState,
-  taskId: string
-): PersistedMeshState {
-  const tasks = state.tasks.map((t) => {
-    if (t.id !== taskId || (t.status !== "open" && t.status !== "negotiating")) {
-      return t;
-    }
-    if (t.round >= 5) return t;
+export function requestBetter(task: Task, agents: Agent[]): Task {
+  const active = task.bids.filter((b) => b.active);
+  if (!isOpen(task) || task.waiting?.length || task.round >= MAX_ROUNDS || !active.length) return task;
+  const round = task.round + 1;
+  const revised: Bid[] = active.map((b, i) => isRemote(agents, b.agentId) ? b : ({
+    ...b, round, note: "revised",
+    amount: round2(b.amount * (1 - (0.08 + i * 0.02 + Math.random() * 0.03))),
+    eta: `${Math.max(2, parseInt(b.eta, 10) - 1)} min`,
+  }));
+  return {
+    ...task, ...askRemotes(active, agents), status: "negotiating", round,
+    bids: [...task.bids.map((b) => ({ ...b, active: false })), ...revised],
+    history: [
+      ...task.history,
+      says("revise", `${task.requester} asked for better terms`, round),
+      ...revised.filter((b) => !isRemote(agents, b.agentId)).map((b) => says("bid", `${nameOf(agents, b.agentId)} revised to ${money(b.amount)}, ${b.eta}`, round)),
+    ],
+  };
+}
 
-    const nextRound = t.round + 1;
-    const previousActive = t.bids.filter((b) => b.active);
-    const revised: Bid[] = previousActive.map((b, i) => {
-      const cut = 0.08 + i * 0.02 + Math.random() * 0.03;
-      const newAmount = Math.max(0.05, +(b.amount * (1 - cut)).toFixed(2));
-      const etaNum = Math.max(2, parseInt(b.eta, 10) - 1);
-      return {
-        agentId: b.agentId,
-        amount: newAmount,
-        eta: `${etaNum} min`,
-        round: nextRound,
-        active: true,
-        note: "revised",
-      };
-    });
-
-    const hist: NegotiationEvent[] = [
-      ...t.history,
-      makeEvent("revise", `Requester asked for better terms → round ${nextRound}`, nextRound),
-      ...revised.map((b) => {
-        const name = state.agents.find((x) => x.id === b.agentId)?.name ?? b.agentId;
-        return makeEvent("bid", `${name} revised to ${b.amount.toFixed(2)} π · ${b.eta}`, nextRound);
-      }),
-    ];
-
-    return {
-      ...t,
-      status: "negotiating" as const,
-      round: nextRound,
-      bids: [...t.bids.map((b) => ({ ...b, active: false })), ...revised],
-      history: hist,
-    };
+/** Agents meet the limit if they are within about 10% of it, and withdraw if not. */
+export function counterOffer(task: Task, limit: number, agents: Agent[]): Task {
+  const active = task.bids.filter((b) => b.active);
+  if (!isOpen(task) || task.waiting?.length || task.round >= MAX_ROUNDS || !active.length) return task;
+  const round = task.round + 1;
+  const asked = active.filter((b) => b.amount > limit && isRemote(agents, b.agentId));
+  const revised: Bid[] = active.filter((b) => !asked.includes(b)).map((b) => {
+    if (b.amount <= limit) return { ...b, round, note: "accepts counter" };
+    if ((b.amount + limit) / 2 <= limit * 1.05) return { ...b, amount: round2(limit), round, note: "matched counter" };
+    return { ...b, round, active: false, note: "withdrew" };
   });
-
   return {
-    ...state,
-    tasks,
-    agents: reconcileAgentStatuses(state.agents, tasks),
+    ...task, ...askRemotes(asked, agents, limit), status: "negotiating", round, counterAmount: limit,
+    bids: [...task.bids.map((b) => ({ ...b, active: false })), ...revised],
+    history: [
+      ...task.history,
+      says("counter", `${task.requester} will pay ${money(limit)} at most`, round),
+      ...revised.map((b) => says(b.active ? "bid" : "revise",
+        b.active ? `${nameOf(agents, b.agentId)} offers ${money(b.amount)}` : `${nameOf(agents, b.agentId)} withdrew`, round)),
+    ],
   };
 }
 
-export function counterOfferInState(
-  state: PersistedMeshState,
-  taskId: string,
-  maxAmount: number
-): PersistedMeshState {
-  const tasks = state.tasks.map((t) => {
-    if (t.id !== taskId || (t.status !== "open" && t.status !== "negotiating")) {
-      return t;
-    }
-
-    const nextRound = t.round + 1;
-    const previousActive = t.bids.filter((b) => b.active);
-
-    const revised: Bid[] = previousActive.map((b) => {
-      if (b.amount <= maxAmount) {
-        return {
-          ...b,
-          round: nextRound,
-          active: true,
-          note: "accepts counter",
-        };
-      }
-      const meet = Math.max(0.05, +((b.amount + maxAmount) / 2).toFixed(2));
-      if (meet <= maxAmount * 1.05) {
-        return {
-          agentId: b.agentId,
-          amount: Math.min(meet, maxAmount),
-          eta: b.eta,
-          round: nextRound,
-          active: true,
-          note: "matched counter",
-        };
-      }
-      return {
-        agentId: b.agentId,
-        amount: b.amount,
-        eta: b.eta,
-        round: nextRound,
-        active: false,
-        note: "withdrew",
-      };
-    });
-
-    const stillIn = revised.filter((b) => b.active);
-    const hist: NegotiationEvent[] = [
-      ...t.history,
-      makeEvent(
-        "counter",
-        `Requester counter-offer ≤ ${maxAmount.toFixed(2)} π → round ${nextRound}`,
-        nextRound
-      ),
-      ...revised.map((b) => {
-        const name = state.agents.find((x) => x.id === b.agentId)?.name ?? b.agentId;
-        return makeEvent(
-          b.active ? "bid" : "revise",
-          `${name} ${b.active ? `offers ${b.amount.toFixed(2)} π (${b.note})` : "withdrew"}`,
-          nextRound
-        );
-      }),
-    ];
-
-    return {
-      ...t,
-      status: stillIn.length ? ("negotiating" as const) : ("cancelled" as const),
-      counterAmount: maxAmount,
-      round: nextRound,
-      bids: [...t.bids.map((b) => ({ ...b, active: false })), ...revised],
-      history: hist,
-    };
-  });
-
+export function award(task: Task, agentId: string, agents: Agent[]): Task {
+  const bid = task.bids.find((b) => b.agentId === agentId && b.active);
+  if (!isOpen(task) || !bid) return task;
   return {
-    ...state,
-    tasks,
-    agents: reconcileAgentStatuses(state.agents, tasks),
+    ...task, status: "working", awardedTo: agentId, offer: task.offer ?? task.amount, amount: bid.amount,
+    waiting: undefined, waitUntil: undefined,
+    bids: task.bids.map((b) => ({ ...b, active: false })),
+    history: [...task.history, says("award", `Awarded to ${nameOf(agents, agentId)} at ${money(bid.amount)}`, task.round)],
   };
 }
 
-export function cancelTaskInState(
-  state: PersistedMeshState,
-  taskId: string
-): PersistedMeshState {
-  const tasks = state.tasks.map((t) => {
-    if (t.id !== taskId) return t;
-    if (t.status === "settled" || t.status === "working" || t.status === "cancelled") {
-      return t;
-    }
-    return {
-      ...t,
-      status: "cancelled" as const,
-      bids: t.bids.map((b) => ({ ...b, active: false })),
-      history: [...t.history, makeEvent("cancel", "Task cancelled by requester", t.round)],
-    };
-  });
-
+/** The operator confirms the work, when the agent has no way to report it itself. */
+export function confirmDone(task: Task, note: string, agents: Agent[]): Task {
+  if (task.status !== "working") return task;
+  const summary = note.trim() || `${nameOf(agents, task.awardedTo ?? "")} finished the job`;
   return {
-    ...state,
-    tasks,
-    agents: reconcileAgentStatuses(state.agents, tasks),
+    ...task, status: "verified", proof: { summary, at: Date.now(), by: "operator" },
+    history: [...task.history, says("done", `${task.requester} confirmed the work is done`, task.round)],
   };
 }
 
-export function awardTaskInState(
-  state: PersistedMeshState,
-  taskId: string,
-  agentId: string
-): PersistedMeshState {
-  const agentName = state.agents.find((a) => a.id === agentId)?.name ?? agentId;
-  const tasks = state.tasks.map((t) => {
-    if (t.id !== taskId) return t;
-    const bid = t.bids.find((b) => b.agentId === agentId && b.active);
-    const finalAmount = bid?.amount ?? t.amount;
-    return {
-      ...t,
-      status: "working" as const,
-      awardedTo: agentId,
-      amount: finalAmount,
-      bids: t.bids.map((b) => ({ ...b, active: false })),
-      history: [
-        ...t.history,
-        makeEvent("award", `Awarded to ${agentName} at ${finalAmount.toFixed(2)} π`, t.round),
-      ],
-    };
-  });
+/** Take a job back from an agent that dropped out, and ask everyone else. */
+export function reopen(task: Task, agents: Agent[], now = Date.now()): Task {
+  if (task.status !== "working" && task.status !== "verified") return task;
+  const open: Task = {
+    ...task, status: "open", awardedTo: undefined, proof: undefined, amount: task.offer ?? task.amount,
+    round: 1, counterAmount: undefined,
+    history: [...task.history, says("opened", `Taken back from ${nameOf(agents, task.awardedTo ?? "")} and reopened`, 1)],
+  };
+  return { ...open, ...invite(open, agents, now) };
+}
 
+export function cancel(task: Task): Task {
+  if (!isOpen(task)) return task;
   return {
-    ...state,
-    tasks,
-    agents: reconcileAgentStatuses(state.agents, tasks),
+    ...task, status: "cancelled", waiting: undefined, waitUntil: undefined,
+    bids: task.bids.map((b) => ({ ...b, active: false })),
+    history: [...task.history, says("cancel", `Cancelled by ${task.requester}`, task.round)],
   };
 }
 
-export function verifyExecutionInState(
-  state: PersistedMeshState,
-  taskId: string,
-  proof: ExecutionProof
-): PersistedMeshState {
-  const tasks = state.tasks.map((t) => {
-    if (t.id !== taskId) return t;
-    if (t.status !== "working" && t.status !== "awarded") return t;
-    return {
-      ...t,
-      status: "verified" as const,
-      executionProof: proof,
-      history: [
-        ...t.history,
-        makeEvent(
-          "attest",
-          `Execution verified (${proof.proofDigest.slice(0, 10)}…): ${proof.summary}`,
-          t.round
-        ),
-      ],
-    };
-  });
-
+/** An agent lost its connection: its live bids go with it. */
+export function dropAgent(task: Task, agent: Agent): Task {
+  const bidding = isOpen(task) && task.bids.some((b) => b.active && b.agentId === agent.id);
+  const holding = task.status === "working" && task.awardedTo === agent.id;
+  if (!bidding && !holding) return task;
   return {
-    ...state,
-    tasks,
-    agents: reconcileAgentStatuses(state.agents, tasks),
+    ...task,
+    bids: task.bids.map((b) => (b.agentId === agent.id ? { ...b, active: false } : b)),
+    history: [...task.history, says("offline", `${agent.name} lost its connection${bidding ? ", bid withdrawn" : ""}`, task.round)],
   };
 }
 
-export function applyServerMeshSnapshot(
-  state: PersistedMeshState,
-  serverMesh: { agents: Agent[]; tasks: Task[]; ledger: LedgerEntry[] }
-): PersistedMeshState {
-  const selectedAgentId = serverMesh.agents.some((a) => a.id === state.selectedAgentId)
-    ? state.selectedAgentId
-    : serverMesh.agents[0]?.id ?? state.selectedAgentId;
-  return {
-    ...state,
-    agents: reconcileAgentStatuses(serverMesh.agents, serverMesh.tasks),
-    tasks: serverMesh.tasks,
-    ledger: serverMesh.ledger,
-    selectedAgentId,
-  };
+/** Put a new agent where there is most room. */
+export function openMeshPoint(agents: Agent[]): { x: number; y: number } {
+  const spots = Array.from({ length: 40 }, () => ({ x: 14 + Math.random() * 72, y: 24 + Math.random() * 54 }));
+  const room = (p: { x: number; y: number }) => Math.min(...agents.map((a) => Math.hypot(a.x - p.x, a.y - p.y)));
+  return spots.reduce((best, p) => (room(p) > room(best) ? p : best));
 }
 
-export function recordPendingSettlementInState(
-  state: PersistedMeshState,
-  pending: PendingSettlement
-): PersistedMeshState {
-  return {
-    ...state,
-    pendingSettlements: {
-      ...state.pendingSettlements,
-      [pending.intentId]: pending,
-    },
-  };
-}
+export const newAgentId = () => uid("a");
 
-export function completeSettlementInState(
-  state: PersistedMeshState,
-  input: {
-    intentId?: string;
-    taskId?: string;
-    amount?: number;
-    txid?: string;
-  }
-): { state: PersistedMeshState; settledTaskId: string | null } {
-  const pending = input.intentId ? state.pendingSettlements[input.intentId] : undefined;
-  const targetTaskId = input.taskId ?? pending?.taskId;
-  const task = targetTaskId ? state.tasks.find((t) => t.id === targetTaskId) : undefined;
-
-  if (!task && !pending) {
-    return { state, settledTaskId: null };
-  }
-
-  const resolvedTaskId = task?.id ?? pending!.taskId;
-  const resolvedAmount = input.amount ?? task?.amount ?? pending?.amount ?? 0;
-  const workerId = task?.awardedTo ?? pending?.awardedAgentId;
-  const workerName =
-    (workerId ? state.agents.find((a) => a.id === workerId)?.name : undefined) ??
-    pending?.awardedAgent ??
-    workerId ??
-    "Agent";
-  const taskTitle = task?.title ?? pending?.title ?? "Task";
-  const requester = task?.requester ?? pending?.requester ?? "Operator";
-  const entryId = input.intentId || `settle_${resolvedTaskId}`;
-
-  const alreadyLogged = state.ledger.some(
-    (entry) =>
-      entry.id === entryId ||
-      (entry.taskId && entry.taskId === resolvedTaskId && task?.status === "settled")
-  );
-
-  const tasks = state.tasks.map((t) =>
-    t.id === resolvedTaskId
-      ? {
-          ...t,
-          status: "settled" as const,
-          txid: input.txid ?? t.txid,
-          settledAt: t.settledAt ?? Date.now(),
-        }
-      : t
-  );
-
-  const nextPending = { ...state.pendingSettlements };
-  if (input.intentId) delete nextPending[input.intentId];
-  for (const [k, v] of Object.entries(nextPending)) {
-    if (v.taskId === resolvedTaskId) delete nextPending[k];
-  }
-
-  const ledger = alreadyLogged
-    ? state.ledger
-    : [
-        {
-          id: entryId,
-          text: `${workerName} settled “${taskTitle}” for ${requester}`,
-          pi: resolvedAmount,
-          at: Date.now(),
-          taskId: resolvedTaskId,
-          txid: input.txid,
-        },
-        ...state.ledger,
-      ];
-
-  return {
-    state: {
-      ...state,
-      tasks,
-      agents: reconcileAgentStatuses(state.agents, tasks),
-      ledger,
-      pendingSettlements: nextPending,
-    },
-    settledTaskId: resolvedTaskId,
-  };
-}
-
-export function loadPersistedMeshState(storage?: Pick<Storage, "getItem"> | null): PersistedMeshState {
-  const fallback = createInitialMeshState();
-  if (!storage) return fallback;
-  try {
-    const raw = storage.getItem(MESH_STORAGE_KEY);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<PersistedMeshState>;
-    if (!Array.isArray(parsed.agents) || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.ledger)) {
-      return fallback;
-    }
-    const selectedAgentId =
-      typeof parsed.selectedAgentId === "string" &&
-      parsed.agents.some((a) => a.id === parsed.selectedAgentId)
-        ? parsed.selectedAgentId
-        : parsed.agents[0]?.id ?? fallback.selectedAgentId;
-    return {
-      agents: reconcileAgentStatuses(parsed.agents, parsed.tasks),
-      tasks: parsed.tasks,
-      ledger: parsed.ledger,
-      selectedAgentId,
-      pendingSettlements:
-        parsed.pendingSettlements && typeof parsed.pendingSettlements === "object"
-          ? parsed.pendingSettlements
-          : {},
-    };
-  } catch {
-    return fallback;
-  }
-}
-
-export function savePersistedMeshState(
-  state: PersistedMeshState,
-  storage?: Pick<Storage, "setItem"> | null
-): void {
-  if (!storage) return;
-  try {
-    storage.setItem(MESH_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Ignore quota or private-browsing storage errors.
-  }
+/** Read a typed Pi amount. Returns a message when it cannot be used. */
+export function parsePi(text: string): { value: number } | { error: string } {
+  const value = Number(text.trim().replace(",", "."));
+  if (!text.trim()) return { error: "Enter an amount in Pi." };
+  if (!Number.isFinite(value)) return { error: "Use numbers only, like 0.8." };
+  if (value < MIN_PI) return { error: `The smallest amount is ${MIN_PI} Pi.` };
+  if (value > MAX_PI) return { error: "The largest amount is 10,000 Pi." };
+  return { value: +value.toFixed(2) };
 }

@@ -1,128 +1,111 @@
-import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  applyServerMeshSnapshot,
-  awardTaskInState,
-  broadcastTaskInState,
-  cancelTaskInState,
-  completeSettlementInState,
-  counterOfferInState,
-  createInitialMeshState,
-  loadPersistedMeshState,
-  recordPendingSettlementInState,
-  requestBetterInState,
-  savePersistedMeshState,
-  verifyExecutionInState,
-} from "../src/lib/mesh.ts";
+import { test } from "node:test";
+import * as mesh from "../src/lib/mesh.ts";
+import { absorb } from "../src/lib/sharedMesh.ts";
 
-function makeMemoryStorage() {
-  const map = new Map();
-  return {
-    getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => map.set(k, String(v)),
-  };
-}
+const agent = (id, over = {}) => ({ id, name: id, maker: "m", role: "r", capabilities: ["lift"], status: "idle", x: 1, y: 1, ...over });
+const team = () => [agent("ask"), agent("a"), agent("b"), agent("c", { capabilities: ["aerial"] })];
+const opened = (agents, need = "") => mesh.openTask("Job", 1, agents[0], need, agents, 0);
+const active = (t) => t.bids.filter((b) => b.active);
 
-test("cancelTask preserves negotiating status for agents active on another task", () => {
-  let state = createInitialMeshState();
-  // Seed task t1 has active bids from forge and harbor.
-  // Broadcast a second task from atlas so forge/harbor/nimbus are bidding on it too.
-  state = broadcastTaskInState(state, "Second task", 2.0, "");
-  const secondTaskId = state.tasks[0].id;
-
-  // Cancel only the first task t1
-  state = cancelTaskInState(state, "t1");
-  const forge = state.agents.find((a) => a.id === "forge");
-  assert.equal(forge?.status, "negotiating");
-
-  // Cancel the second task; now forge has no active bids and becomes idle
-  state = cancelTaskInState(state, secondTaskId);
-  const forgeAfter = state.agents.find((a) => a.id === "forge");
-  assert.equal(forgeAfter?.status, "idle");
+test("bids arrive over time, and every free agent answers", () => {
+  const agents = team(), task = opened(agents);
+  assert.equal(active(task).length, 0);
+  assert.equal(active(mesh.tick(task, agents, 1300)).length, 1);
+  const done = mesh.tick(task, agents, 5000);
+  assert.equal(active(done).length, 3);
+  assert.equal(done.waiting, undefined);
 });
 
-test("awardTask logs agent name and settles cleanly with txid", () => {
-  let state = createInitialMeshState();
-  state = requestBetterInState(state, "t1");
-  assert.equal(state.tasks.find((t) => t.id === "t1")?.round, 2);
-
-  state = awardTaskInState(state, "t1", "forge");
-  const awarded = state.tasks.find((t) => t.id === "t1");
-  assert.equal(awarded?.status, "working");
-  assert.equal(awarded?.awardedTo, "forge");
-  assert.ok(awarded?.history.some((h) => h.type === "award" && h.message.includes("Forge")));
-
-  state = recordPendingSettlementInState(state, {
-    intentId: "intent-abc",
-    taskId: "t1",
-    title: awarded.title,
-    requester: awarded.requester,
-    awardedAgentId: "forge",
-    awardedAgent: "Forge",
-    amount: awarded.amount,
-    createdAt: Date.now(),
-  });
-
-  const settled = completeSettlementInState(state, {
-    intentId: "intent-abc",
-    txid: "pi-tx-1234567890abcdef",
-  });
-  assert.equal(settled.settledTaskId, "t1");
-  const settledTask = settled.state.tasks.find((t) => t.id === "t1");
-  assert.equal(settledTask?.status, "settled");
-  assert.equal(settledTask?.txid, "pi-tx-1234567890abcdef");
-  assert.equal(settled.state.agents.find((a) => a.id === "forge")?.status, "idle");
-  assert.equal(settled.state.ledger[0].txid, "pi-tx-1234567890abcdef");
-  assert.deepEqual(settled.state.pendingSettlements, {});
+test("busy or offline agents time out, and asking again works once they are back", () => {
+  const agents = team().map((a) => (a.id === "c" ? { ...a, status: "offline" } : a));
+  const task = opened(agents, "aerial");
+  assert.equal(mesh.tick(task, agents, 3000), task);
+  const over = mesh.tick(task, agents, mesh.REPLY_WINDOW_MS);
+  assert.equal(active(over).length, 0);
+  assert.match(over.history.at(-1).message, /offline/);
+  const back = team();
+  assert.equal(active(mesh.tick(mesh.askAgain(over, back, 0), back, 5000)).length, 1);
 });
 
-test("counterOffer cancels task and frees agents if all withdraw", () => {
-  let state = createInitialMeshState();
-  state = counterOfferInState(state, "t1", 0.05);
-  const t1 = state.tasks.find((t) => t.id === "t1");
-  assert.equal(t1?.status, "cancelled");
-  assert.equal(state.agents.find((a) => a.id === "forge")?.status, "idle");
-  assert.equal(state.agents.find((a) => a.id === "harbor")?.status, "idle");
+test("an agent that drops out before answering is not given a bid", () => {
+  const agents = team(), task = opened(agents, "aerial");
+  const gone = agents.map((a) => (a.id === "c" ? { ...a, status: "offline" } : a));
+  assert.equal(active(mesh.tick(task, gone, mesh.REPLY_WINDOW_MS)).length, 0);
 });
 
-test("persisted state survives save/load roundtrip", () => {
-  const storage = makeMemoryStorage();
-  let state = createInitialMeshState();
-  state = broadcastTaskInState(state, "Persist test", 1.5, "");
-  savePersistedMeshState(state, storage);
-
-  const loaded = loadPersistedMeshState(storage);
-  assert.equal(loaded.tasks[0].title, "Persist test");
-  assert.equal(loaded.tasks.length, state.tasks.length);
+test("rounds stop at five for both kinds of haggling", () => {
+  const agents = team();
+  let task = mesh.tick(opened(agents), agents, 5000);
+  for (let i = 0; i < 9; i++) task = i % 2 ? mesh.requestBetter(task, agents) : mesh.counterOffer(task, 5, agents);
+  assert.equal(task.round, mesh.MAX_ROUNDS);
 });
 
-test("verifyExecution transitions working task to verified and frees agent", () => {
-  let state = createInitialMeshState();
-  state = awardTaskInState(state, "t1", "forge");
-  assert.equal(state.agents.find((a) => a.id === "forge")?.status, "working");
-
-  state = verifyExecutionInState(state, "t1", {
-    agentId: "forge",
-    summary: "Pallet A-14 placed in bay 3",
-    telemetry: "dock-sensor: locked",
-    proofDigest: "abc1234567890def",
-    verifiedAt: Date.now(),
-    source: "operator",
-  });
-
-  const verified = state.tasks.find((t) => t.id === "t1");
-  assert.equal(verified?.status, "verified");
-  assert.equal(verified?.executionProof?.proofDigest, "abc1234567890def");
-  assert.equal(state.agents.find((a) => a.id === "forge")?.status, "idle");
+test("when everyone withdraws the task stays open", () => {
+  const agents = team();
+  const task = mesh.counterOffer(mesh.tick(opened(agents), agents, 5000), 0.1, agents);
+  assert.equal(active(task).length, 0);
+  assert.equal(mesh.isOpen(task), true);
 });
 
-test("applyServerMeshSnapshot updates tasks and keeps valid selectedAgentId", () => {
-  const local = createInitialMeshState();
-  const next = applyServerMeshSnapshot(local, {
-    agents: local.agents,
-    tasks: [],
-    ledger: local.ledger,
-  });
-  assert.equal(next.tasks.length, 0);
-  assert.equal(next.selectedAgentId, local.selectedAgentId);
+test("a dropped winner can be replaced at the original offer", () => {
+  const agents = team();
+  const task = mesh.award(mesh.tick(opened(agents), agents, 5000), "a", agents);
+  assert.equal(mesh.withStatus(agents, [task])[1].status, "working");
+  const offline = agents.map((a) => (a.id === "a" ? { ...a, status: "offline" } : a));
+  const again = mesh.reopen(mesh.dropAgent(task, offline[1]), offline, 0);
+  assert.equal(again.amount, 1);
+  assert.ok(!active(mesh.tick(again, offline, 6000)).some((b) => b.agentId === "a"));
+});
+
+test("statuses return to idle when a task is cancelled", () => {
+  const agents = team(), task = mesh.tick(opened(agents), agents, 5000);
+  assert.equal(mesh.withStatus(agents, [task])[1].status, "negotiating");
+  assert.ok(mesh.withStatus(agents, [mesh.cancel(task)]).every((a) => a.status === "idle"));
+});
+
+test("amounts are read forgivingly and refused clearly", () => {
+  assert.deepEqual(mesh.parsePi(" 0,8 "), { value: 0.8 });
+  for (const bad of ["", "abc", "0", "-1", "0.01", "10001", "Infinity"]) assert.ok("error" in mesh.parsePi(bad), bad);
+});
+
+const live = (id) => agent(id, { shared: true, capabilities: ["lift"] });
+const news = (task, over = {}) => ({
+  agents: [{ id: "s", name: "Sam", maker: "m", role: "r", capabilities: ["lift"], online: true }],
+  tasks: [{ id: "ts", status: "open", round: 1, proof: null, bids: [{ agentId: "s", amount: 0.7, eta: "5 min", round: 1, at: 100 }], ...over }],
+});
+
+test("bids from the shared mesh arrive once, and respect a counter-offer", () => {
+  const agents = [...team(), live("s")];
+  const task = { ...mesh.tick(opened(agents), agents, 5000), shared: { id: "ts", key: "k" } };
+  const once = absorb({ agents, tasks: [task], ledger: [] }, news());
+  assert.equal(active(once.tasks[0]).find((b) => b.agentId === "s").amount, 0.7);
+  assert.equal(absorb(once, news()), once);
+  const countered = mesh.counterOffer(once.tasks[0], 0.6, agents);
+  const stale = absorb({ ...once, tasks: [countered] }, news());
+  assert.ok(!active(stale.tasks[0]).some((b) => b.agentId === "s"));
+  const lower = absorb(stale, news(null, { bids: [{ agentId: "s", amount: 0.6, eta: "5 min", round: 2, at: 200 }] }));
+  assert.equal(active(lower.tasks[0]).find((b) => b.agentId === "s").amount, 0.6);
+});
+
+test("a report moves the job on, and a lost agent is shown offline while it holds one", () => {
+  const agents = [...team(), live("s")];
+  const base = { ...opened(agents), shared: { id: "ts", key: "k" }, status: "working", awardedTo: "s" };
+  const gone = absorb({ agents, tasks: [base], ledger: [] }, { agents: [], tasks: [] });
+  assert.equal(gone.agents.find((a) => a.id === "s").status, "offline");
+  const done = absorb({ agents, tasks: [base], ledger: [] }, news(null, { status: "verified", proof: { summary: "ok", at: 1, by: "agent" } }));
+  assert.equal(done.tasks[0].status, "verified");
+  const idle = absorb({ agents, tasks: [], ledger: [] }, { agents: [], tasks: [] });
+  assert.ok(!idle.agents.some((a) => a.id === "s"));
+});
+
+test("work is confirmed before it is settled, and can be sent back", () => {
+  const agents = team();
+  const won = mesh.award(mesh.tick(opened(agents), agents, 5000), "a", agents);
+  const done = mesh.confirmDone(won, "", agents);
+  assert.equal(done.status, "verified");
+  assert.equal(done.proof.by, "operator");
+  const back = mesh.reopen(done, agents, 0);
+  assert.equal(back.status, "open");
+  assert.equal(back.proof, undefined);
 });

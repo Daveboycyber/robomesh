@@ -1,396 +1,296 @@
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useState } from "react";
+import { isOpen, MAX_ROUNDS, parsePi } from "@/lib/mesh";
+import type { Payment } from "@/lib/useSettlement";
 import type { Agent, Task } from "@/types";
+import { PaymentFailure, PaymentPanel } from "./PaymentPanel";
+import { MachineIcon } from "@/brand/Machines";
 
 interface TaskListProps {
   tasks: Task[];
   agents: Agent[];
-  settlingId?: string | null;
-  verifyingId?: string | null;
+  payment: Payment | null;
+  failures: Record<string, { text: string; browser?: boolean }>;
+  /** Why nothing can be settled right now, if so */
+  payBlocked?: string;
   onAward: (taskId: string, agentId: string) => void;
-  onVerify: (taskId: string, summary: string, telemetry?: string) => void;
   onSettle: (taskId: string) => void;
   onRequestBetter: (taskId: string) => void;
   onCounter: (taskId: string, maxAmount: number) => void;
   onCancel: (taskId: string) => void;
+  onAskAgain: (taskId: string) => void;
+  onReopen: (taskId: string) => void;
+  onDone: (taskId: string, note: string) => void;
+  onCheckPayment: () => void;
+  onStopPayment: () => void;
 }
 
-type FilterTab = "all" | "active" | "verified" | "settled";
-
-function shortDigest(digest: string): string {
-  return digest.length > 14 ? `${digest.slice(0, 8)}…${digest.slice(-6)}` : digest;
-}
-
-function stageIndex(status: Task["status"]): number {
-  if (status === "open" || status === "negotiating") return 0;
-  if (status === "awarded" || status === "working") return 1;
-  if (status === "verified") return 2;
-  if (status === "settled") return 3;
-  return -1;
-}
-
-const PIPELINE_STEPS = ["1. Bid", "2. Work", "3. Verify", "4. Settle π"];
+const STEPS = ["Bid", "Work", "Check", "Settle"];
+const stepOf = (t: Task) => (isOpen(t) ? 0 : t.status === "verified" ? 2 : t.status === "settled" ? 4 : 1);
 
 export function TaskList({
   tasks,
   agents,
-  settlingId,
-  verifyingId,
+  payment,
+  failures,
+  payBlocked,
   onAward,
-  onVerify,
   onSettle,
   onRequestBetter,
   onCounter,
   onCancel,
+  onAskAgain,
+  onReopen,
+  onDone,
+  onCheckPayment,
+  onStopPayment,
 }: TaskListProps) {
-  const [filter, setFilter] = useState<FilterTab>("all");
   const [counterFor, setCounterFor] = useState<string | null>(null);
   const [counterValue, setCounterValue] = useState("");
-  const [verifyFor, setVerifyFor] = useState<string | null>(null);
-  const [proofSummary, setProofSummary] = useState("");
-  const [proofTelemetry, setProofTelemetry] = useState("");
+  const [counterError, setCounterError] = useState("");
+  const [note, setNote] = useState<{ id: string; text: string } | null>(null);
   const [expandedHistory, setExpandedHistory] = useState<Record<string, boolean>>({});
 
-  const counts = useMemo(
-    () => ({
-      all: tasks.length,
-      active: tasks.filter(
-        (t) =>
-          t.status === "open" ||
-          t.status === "negotiating" ||
-          t.status === "working" ||
-          t.status === "awarded"
-      ).length,
-      verified: tasks.filter((t) => t.status === "verified").length,
-      settled: tasks.filter((t) => t.status === "settled").length,
-    }),
-    [tasks]
-  );
-
-  const visibleTasks = useMemo(() => {
-    if (filter === "all") return tasks;
-    if (filter === "active") {
-      return tasks.filter(
-        (t) =>
-          t.status === "open" ||
-          t.status === "negotiating" ||
-          t.status === "working" ||
-          t.status === "awarded"
-      );
-    }
-    if (filter === "verified") return tasks.filter((t) => t.status === "verified");
-    return tasks.filter((t) => t.status === "settled");
-  }, [tasks, filter]);
-
   if (tasks.length === 0) {
-    return <p className="empty">No tasks yet. Broadcast one to the mesh.</p>;
+    return <p className="empty">No tasks yet. Post one and agents will bid on it.</p>;
   }
 
   const agentName = (id: string) => agents.find((a) => a.id === id)?.name ?? id;
 
-  function submitCounter(e: FormEvent, taskId: string) {
+  function submitCounter(e: FormEvent, task: Task) {
     e.preventDefault();
-    const n = Number(counterValue);
-    if (!(n > 0)) return;
-    onCounter(taskId, n);
+    const limit = parsePi(counterValue);
+    if ("error" in limit) return setCounterError(limit.error);
+    const highest = Math.max(...task.bids.filter((b) => b.active).map((b) => b.amount));
+    if (limit.value >= highest) return setCounterError(`Every bid is already ${highest.toFixed(2)} Pi or less. Go lower.`);
+    onCounter(task.id, limit.value);
     setCounterFor(null);
-    setCounterValue("");
   }
-
-  function submitVerify(e: FormEvent, task: Task) {
-    e.preventDefault();
-    const worker = task.awardedTo ? agentName(task.awardedTo) : "Agent";
-    const summary = proofSummary.trim() || `${worker} completed "${task.title}"`;
-    onVerify(task.id, summary, proofTelemetry.trim() || undefined);
-    setVerifyFor(null);
-    setProofSummary("");
-    setProofTelemetry("");
-  }
-
-  const negotiable = (status: Task["status"]) =>
-    status === "open" || status === "negotiating";
 
   return (
-    <div className="stack">
-      <div className="tab-group" role="tablist" aria-label="Task filter">
-        {(
-          [
-            ["all", `All (${counts.all})`],
-            ["active", `Active (${counts.active})`],
-            ["verified", `Verified (${counts.verified})`],
-            ["settled", `Settled (${counts.settled})`],
-          ] as Array<[FilterTab, string]>
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={filter === key}
-            className={`tab-btn${filter === key ? " on" : ""}`}
-            onClick={() => setFilter(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+    <ul className="tasks">
+      {tasks.map((t) => {
+        const activeBids = t.bids.filter((b) => b.active);
+        const lowest = Math.min(...activeBids.map((b) => b.amount));
+        const ceiling = Math.max(t.amount, ...activeBids.map((b) => b.amount));
+        const waiting = t.waiting ?? [];
+        const worker = t.awardedTo ? agents.find((a) => a.id === t.awardedTo) : undefined;
+        const gone = t.status === "working" && (!worker || worker.status === "offline");
+        const paying = payment?.taskId === t.id ? payment : null;
+        const lastRound = t.round >= MAX_ROUNDS;
+        const showHistory = expandedHistory[t.id];
 
-      {visibleTasks.length === 0 ? (
-        <p className="empty">No tasks in this view.</p>
-      ) : (
-        visibleTasks.map((t) => {
-          const activeBids = t.bids.filter((b) => b.active);
-          const lowestBid = activeBids.length
-            ? Math.min(...activeBids.map((b) => b.amount))
-            : null;
-          const showHistory = expandedHistory[t.id];
-          const workerName = t.awardedTo ? agentName(t.awardedTo) : null;
-          const stage = stageIndex(t.status);
+        return (
+          <li key={t.id}>
+            <div className="task-head">
+              <h3>{t.title}</h3>
+              <span className={`state ${t.status}`}>{t.status === "verified" ? "Work done" : t.status}</span>
+            </div>
+            {t.status !== "cancelled" ? (
+              <ol className="steps" aria-label="Progress">
+                {STEPS.map((step, i) => {
+                  const at = stepOf(t);
+                  return <li key={step} className={i < at ? "past" : ""} aria-current={i === at ? "step" : undefined}>{step}</li>;
+                })}
+              </ol>
+            ) : null}
+            <p className="hint">
+              {t.awardedTo
+                ? `${agentName(t.awardedTo)} has the job at ${t.amount.toFixed(2)} Pi`
+                : `${t.requester} offers up to ${t.amount.toFixed(2)} Pi`}
+              {isOpen(t) ? `, round ${t.round}` : ""}
+              {isOpen(t) && t.counterAmount != null
+                ? `, countered at ${t.counterAmount.toFixed(2)} Pi`
+                : ""}
+            </p>
 
-          return (
-            <div className="card" key={t.id}>
-              <div className="row" style={{ alignItems: "flex-start" }}>
-                <div>
-                  <p className="card-title">{t.title}</p>
-                  <p className="mono" style={{ margin: "4px 0 0" }}>
-                    {t.requester} · {t.amount.toFixed(2)} π
-                    {t.counterAmount != null
-                      ? ` · cap ≤ ${t.counterAmount.toFixed(2)} π`
-                      : ""}
-                    {workerName ? ` · worker ${workerName}` : ""}
-                    {` · r${t.round}`}
+            {isOpen(t) && (
+              <>
+                {waiting.length > 0 ? (
+                  <p className="asking" role="status">
+                    Waiting for {waiting.map((w) => agentName(w.agentId)).join(", ")}…
                   </p>
-                </div>
-                <span className={`status-pill ${t.status}`}>{t.status}</span>
-              </div>
-
-              {stage >= 0 && (
-                <div className="pipeline" aria-label="Task lifecycle">
-                  {PIPELINE_STEPS.map((label, idx) => {
-                    const cls =
-                      idx < stage || t.status === "settled"
-                        ? "done"
-                        : idx === stage
-                          ? "active"
-                          : "";
-                    return (
-                      <div key={label} className={`pipe-step ${cls}`}>
-                        {label}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {negotiable(t.status) && (
-                <div style={{ marginTop: 10 }}>
-                  {activeBids.length === 0 ? (
-                    <p className="empty" style={{ padding: "4px 0" }}>
-                      Waiting for bids…
+                ) : null}
+                {activeBids.length === 0 && !waiting.length ? (
+                  <div className="pay stuck">
+                    <p>
+                      <strong>{t.bids.length ? "No bids are left on this task" : "No agent answered in time"}</strong>
+                      <span>{t.history.slice(-3).filter((h) => ["silent", "offline", "revise"].includes(h.type)).map((h) => h.message).join(". ")}</span>
                     </p>
-                  ) : (
-                    activeBids.map((bid) => {
-                      const isBest = lowestBid !== null && bid.amount === lowestBid && activeBids.length > 1;
+                  </div>
+                ) : null}
+                {activeBids.length > 0 && (
+                  <ul className="bids">
+                    {activeBids.map((bid) => {
+                      const agent = agents.find((a) => a.id === bid.agentId);
                       return (
-                        <div
-                          className={`bid-row${isBest ? " best" : ""}`}
-                          key={`${bid.agentId}-${bid.round}`}
-                        >
-                          <span className="mono">
-                            <strong style={{ color: "var(--fg)", fontFamily: "var(--font)" }}>
-                              {agentName(bid.agentId)}
-                            </strong>
-                            {" · "}
-                            {bid.amount.toFixed(2)} π · {bid.eta}
-                            {bid.note ? ` · ${bid.note}` : ""}
-                            {isBest ? " · best" : ""}
-                          </span>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => onAward(t.id, bid.agentId)}
-                          >
+                        <li key={`${bid.agentId}-${bid.round}`}>
+                          {agent ? <MachineIcon agent={agent} size={46} /> : null}
+                          <div className="bid-main">
+                            <div className="bid-line">
+                              <strong>{agentName(bid.agentId)}</strong>
+                              <span>{bid.amount.toFixed(2)} Pi, {bid.eta}</span>
+                            </div>
+                            <div className={`bar${bid.amount === lowest ? " best" : ""}`}>
+                              <i style={{ width: `${(bid.amount / ceiling) * 100}%` }} />
+                            </div>
+                          </div>
+                          <button type="button" className="btn small" onClick={() => onAward(t.id, bid.agentId)}>
                             Award
                           </button>
-                        </div>
+                        </li>
                       );
-                    })
-                  )}
+                    })}
+                  </ul>
+                )}
 
-                  <div className="actions-group">
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => onRequestBetter(t.id)}
-                      disabled={t.round >= 5}
-                    >
-                      Request better terms
+                <div className="task-actions">
+                  {activeBids.length === 0 ? (
+                    <button type="button" className="btn small" disabled={waiting.length > 0} onClick={() => onAskAgain(t.id)}>
+                      Ask again
                     </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => {
-                        setCounterFor(counterFor === t.id ? null : t.id);
-                        setCounterValue(
-                          t.counterAmount?.toFixed(2) ??
-                            (lowestBid !== null ? lowestBid.toFixed(2) : t.amount.toFixed(2))
-                        );
-                      }}
-                    >
-                      Counter-offer
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => onCancel(t.id)}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-
-                  {counterFor === t.id && (
-                    <form
-                      onSubmit={(e) => submitCounter(e, t.id)}
-                      className="row"
-                      style={{ marginTop: 10, gap: 8 }}
-                    >
-                      <label className="field" style={{ margin: 0, flex: 1 }}>
-                        Max you will pay (π)
-                        <input
-                          value={counterValue}
-                          onChange={(e) => setCounterValue(e.target.value)}
-                          inputMode="decimal"
-                        />
-                      </label>
-                      <button
-                        type="submit"
-                        className="btn btn-primary btn-sm"
-                        style={{ width: "auto", alignSelf: "end" }}
-                      >
-                        Send counter
-                      </button>
-                    </form>
-                  )}
-                </div>
-              )}
-
-              {(t.status === "working" || t.status === "awarded") && (
-                <div className="actions-group">
+                  ) : (
+                  <>
                   <button
                     type="button"
-                    className="btn btn-verify btn-sm"
-                    disabled={verifyingId === t.id}
-                    onClick={() =>
-                      onVerify(
-                        t.id,
-                        `${workerName ?? "Agent"} completed "${t.title}"`,
-                        "telemetry: ok"
-                      )
-                    }
+                    className="btn small"
+                    onClick={() => onRequestBetter(t.id)}
+                    disabled={lastRound || waiting.length > 0}
                   >
-                    {verifyingId === t.id ? "Verifying…" : "Verify execution"}
+                    Request better terms
                   </button>
                   <button
                     type="button"
-                    className="btn btn-ghost btn-sm"
+                    className="btn small"
+                    aria-expanded={counterFor === t.id}
+                    disabled={lastRound || waiting.length > 0}
                     onClick={() => {
-                      setVerifyFor(verifyFor === t.id ? null : t.id);
-                      setProofSummary(`${workerName ?? "Agent"} completed "${t.title}"`);
-                      setProofTelemetry("");
+                      setCounterError("");
+                      setCounterFor(counterFor === t.id ? null : t.id);
+                      setCounterValue(
+                        t.counterAmount?.toFixed(2) ??
+                          (activeBids.length ? lowest.toFixed(2) : t.amount.toFixed(2))
+                      );
                     }}
                   >
-                    Attach proof note
+                    Counter-offer
                   </button>
-                </div>
-              )}
-
-              {verifyFor === t.id && (t.status === "working" || t.status === "awarded") && (
-                <form onSubmit={(e) => submitVerify(e, t)} style={{ marginTop: 8 }}>
-                  <label className="field">
-                    Completion summary
-                    <input
-                      value={proofSummary}
-                      onChange={(e) => setProofSummary(e.target.value)}
-                      placeholder="Describe verified work output"
-                      required
-                    />
-                  </label>
-                  <label className="field">
-                    Telemetry / output hash (optional)
-                    <input
-                      value={proofTelemetry}
-                      onChange={(e) => setProofTelemetry(e.target.value)}
-                      placeholder="e.g. battery 82%, bay 3 dock sensor ok"
-                    />
-                  </label>
-                  <button
-                    type="submit"
-                    className="btn btn-verify btn-sm"
-                    style={{ marginTop: 10 }}
-                    disabled={verifyingId === t.id}
-                  >
-                    Submit proof
-                  </button>
-                </form>
-              )}
-
-              {t.executionProof && (
-                <div className="proof-box">
-                  <div className="row">
-                    <span>{t.executionProof.summary}</span>
-                    <span className="mono">{t.executionProof.source}</span>
-                  </div>
-                  <div className="mono" style={{ marginTop: 4 }}>
-                    digest {shortDigest(t.executionProof.proofDigest)}
-                    {t.executionProof.telemetry ? ` · ${t.executionProof.telemetry}` : ""}
-                  </div>
-                </div>
-              )}
-
-              {t.status === "verified" && (
-                <div className="actions-group">
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    style={{ width: "auto" }}
-                    disabled={settlingId === t.id}
-                    onClick={() => onSettle(t.id)}
-                  >
-                    {settlingId === t.id ? "Waiting for Pi…" : `Settle ${t.amount.toFixed(2)} π`}
-                  </button>
-                </div>
-              )}
-
-              {t.history?.length > 0 && (
-                <div style={{ marginTop: 10 }}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() =>
-                      setExpandedHistory((prev) => ({ ...prev, [t.id]: !prev[t.id] }))
-                    }
-                  >
-                    {showHistory ? "Hide" : "Show"} negotiation log ({t.history.length})
-                  </button>
-                  {showHistory && (
-                    <ul className="nego-log">
-                      {[...t.history]
-                        .slice()
-                        .reverse()
-                        .map((ev) => (
-                          <li key={ev.id}>
-                            <span className="mono">
-                              r{ev.round} · {ev.type}
-                            </span>
-                            <span>{ev.message}</span>
-                          </li>
-                        ))}
-                    </ul>
+                  </>
                   )}
+                  <button type="button" className="btn small plain" onClick={() => onCancel(t.id)}>
+                    Cancel task
+                  </button>
                 </div>
-              )}
-            </div>
-          );
-        })
-      )}
-    </div>
+
+                {lastRound && activeBids.length > 0 ? <p className="hint">That was the last round. Award a bid or cancel the task.</p> : null}
+
+                {counterFor === t.id && !lastRound && activeBids.length > 0 && (
+                  <form onSubmit={(e) => submitCounter(e, t)} noValidate className="counter">
+                    <label className="field">
+                      Most you will pay (Pi)
+                      <input
+                        value={counterValue}
+                        onChange={(e) => { setCounterValue(e.target.value); setCounterError(""); }}
+                        maxLength={12}
+                        aria-invalid={!!counterError}
+                        inputMode="decimal"
+                      />
+                    </label>
+                    <button type="submit" className="btn primary">Send counter-offer</button>
+                    <p className="field-error" role="alert">{counterError}</p>
+                  </form>
+                )}
+              </>
+            )}
+
+            {t.status === "verified" && paying ? (
+              <PaymentPanel payment={paying} onCheck={onCheckPayment} onStop={onStopPayment} />
+            ) : null}
+            {t.status === "working" ? (
+              <>
+                {gone ? (
+                  <>
+                    <div className="pay stuck" role="alert">
+                      <p>
+                        <strong>{worker?.name ?? "This agent"} lost its connection</strong>
+                        <span>Nothing has been paid. Wait for it to come back, or give the job to another agent.</span>
+                      </p>
+                    </div>
+                    <button type="button" className="btn wide" onClick={() => onReopen(t.id)}>Ask other agents</button>
+                  </>
+                ) : (
+                  <>
+                    <p className="hint">
+                      {worker?.shared ? `${worker.name} will report here when it is done. You can also confirm it yourself.`
+                        : "Confirm the work is done, then settle."}
+                    </p>
+                    {note?.id === t.id ? (
+                      <label className="field">
+                        What was done
+                        <input value={note.text} maxLength={160} autoFocus onChange={(e) => setNote({ id: t.id, text: e.target.value })}
+                          placeholder="Crate is at dock 2, seal intact" />
+                      </label>
+                    ) : null}
+                    <button type="button" className={`btn wide${worker?.shared ? "" : " primary"}`} onClick={() => {
+                      onDone(t.id, note?.id === t.id ? note.text : "");
+                      setNote(null);
+                    }}>
+                      Confirm work is done
+                    </button>
+                    {note?.id === t.id ? null : (
+                      <button type="button" className="link" onClick={() => setNote({ id: t.id, text: "" })}>Add a note</button>
+                    )}
+                  </>
+                )}
+              </>
+            ) : null}
+
+            {t.proof ? (
+              <div className="pay proof">
+                <p>
+                  <strong>{t.proof.by === "agent" ? `${agentName(t.awardedTo ?? "")} reported` : "Confirmed by you"}</strong>
+                  <span>{t.proof.summary}</span>
+                  {t.proof.telemetry ? <span>{t.proof.telemetry}</span> : null}
+                  {t.proof.digest ? <small title={t.proof.digest}>Report fingerprint {t.proof.digest.slice(0, 12)}</small> : null}
+                </p>
+              </div>
+            ) : null}
+            {t.status === "verified" && !paying ? (
+              <>
+                {failures[t.id] ? <PaymentFailure {...failures[t.id]} /> : null}
+                {payBlocked ? <p className="blocked">{payBlocked}</p> : null}
+                <button type="button" className="btn primary wide" disabled={!!payment || !!payBlocked} onClick={() => onSettle(t.id)}>
+                  {failures[t.id] ? "Try again" : `Settle ${t.amount.toFixed(2)} Pi`}
+                </button>
+                {payment ? <p className="hint">Finish the other payment first.</p> : null}
+                <button type="button" className="link" onClick={() => onReopen(t.id)}>Not done right? Ask other agents</button>
+              </>
+            ) : null}
+
+            {t.history?.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  className="link"
+                  aria-expanded={!!showHistory}
+                  onClick={() => setExpandedHistory((prev) => ({ ...prev, [t.id]: !prev[t.id] }))}
+                >
+                  {showHistory ? "Hide" : "Show"} negotiation log ({t.history.length})
+                </button>
+                {showHistory && (
+                  <ol className="log">
+                    {[...t.history].reverse().map((ev) => (
+                      <li key={ev.id}>
+                        <span>Round {ev.round}</span>
+                        {ev.message}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

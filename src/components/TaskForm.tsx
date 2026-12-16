@@ -1,77 +1,61 @@
 import { FormEvent, useState } from "react";
-
-const MISSION_PRESETS = [
-  { label: "Warehouse Pallet · 1.20 π", title: "Relay crate to dock 2", amount: "1.20" },
-  { label: "Aerial Survey · 0.65 π", title: "Thermal scan roof sector B", amount: "0.65" },
-  { label: "Last-Mile Drop · 0.45 π", title: "Deliver medical kit to gate 4", amount: "0.45" },
-];
+import { parsePi } from "@/lib/mesh";
 
 interface TaskFormProps {
+  /** Why a task cannot be posted right now, if it cannot */
+  blocked?: string;
+  /** Other people will be able to see it */
+  shared: boolean;
   onSubmit: (title: string, amount: number) => void;
-  disabled?: boolean;
 }
 
-export function TaskForm({ onSubmit, disabled }: TaskFormProps) {
-  const [title, setTitle] = useState("");
-  const [amount, setAmount] = useState("");
+export function TaskForm({ blocked, shared, onSubmit }: TaskFormProps) {
+  const [title, setTitle] = useState("Relay crate to dock 2");
+  const [amount, setAmount] = useState("0.8");
+  const [errors, setErrors] = useState<{ title?: string; amount?: string }>({});
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    const n = Number(amount);
-    if (!title.trim() || !(n > 0)) return;
-    onSubmit(title.trim(), n);
-    setTitle("");
-    setAmount("");
+    const offer = parsePi(amount);
+    const next = {
+      title: title.trim() ? undefined : "Say what needs doing.",
+      amount: "error" in offer ? offer.error : undefined,
+    };
+    setErrors(next);
+    if (next.title || "error" in offer || blocked) return;
+    onSubmit(title.trim(), offer.value);
   }
 
-  const canSubmit = Boolean(title.trim()) && Number(amount) > 0 && !disabled;
-
   return (
-    <form id="task-form" onSubmit={handleSubmit}>
-      <div className="preset-row" aria-label="Mission presets">
-        {MISSION_PRESETS.map((p) => (
-          <button
-            key={p.label}
-            type="button"
-            className="preset-btn"
-            disabled={disabled}
-            onClick={(e) => {
-              setTitle(p.title);
-              setAmount(p.amount);
-              e.currentTarget.blur();
-            }}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
-
+    <form id="task-form" onSubmit={handleSubmit} noValidate>
       <label className="field">
-        Mission objective
+        What needs doing
         <input
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="e.g. Relay crate from bay 2 to dock 4"
-          disabled={disabled}
+          maxLength={80}
+          onChange={(e) => { setTitle(e.target.value); setErrors((x) => ({ ...x, title: undefined })); }}
+          placeholder="Describe the task"
+          aria-invalid={!!errors.title}
+          aria-describedby="title-error"
         />
       </label>
+      <p className="field-error" id="title-error" role="alert">{errors.title}</p>
       <label className="field">
-        Budget ceiling (π)
+        Most you will pay (Pi)
         <input
           value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          placeholder="0.80"
+          maxLength={12}
+          onChange={(e) => { setAmount(e.target.value); setErrors((x) => ({ ...x, amount: undefined })); }}
           inputMode="decimal"
-          disabled={disabled}
+          aria-invalid={!!errors.amount}
+          aria-describedby="amount-error"
         />
       </label>
-      <button
-        className="btn btn-primary"
-        type="submit"
-        disabled={!canSubmit}
-        style={{ marginTop: 12 }}
-      >
-        Broadcast to mesh
+      <p className="field-error" id="amount-error" role="alert">{errors.amount}</p>
+      {shared ? <p className="hint">This goes on the shared mesh, where anyone can see it and live agents can bid.</p> : null}
+      {blocked ? <p className="blocked" role="status">{blocked}</p> : null}
+      <button className="btn primary wide" type="submit" disabled={!!blocked}>
+        Ask the mesh for bids
       </button>
     </form>
   );

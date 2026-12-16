@@ -1,577 +1,397 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MeshView } from "@/components/MeshView";
+import { BetaBar } from "@/brand/BetaBar";
+import { Logo } from "@/brand/Logo";
+import type { NewAgent } from "@/components/AddAgent";
 import { AgentRegistry } from "@/components/AgentRegistry";
+import { Ledger } from "@/components/Ledger";
+import { MeshView } from "@/components/MeshView";
+import { OpenInPi, PaymentPanel } from "@/components/PaymentPanel";
 import { TaskForm } from "@/components/TaskForm";
 import { TaskList } from "@/components/TaskList";
-import { Ledger } from "@/components/Ledger";
-import { authenticatePi } from "@/lib/pi";
-import {
-  approvePayment,
-  completePayment,
-  fetchSharedMesh,
-  lockSettlement,
-  resetSharedMeshApi,
-  resumePayment,
-  submitExecutionProof,
-  syncAgentToMesh,
-  syncSettledToMesh,
-  syncTaskToMesh,
-  verifyPiSession,
-} from "@/lib/settle";
-import {
-  applyServerMeshSnapshot,
-  awardTaskInState,
-  broadcastTaskInState,
-  cancelTaskInState,
-  completeSettlementInState,
-  counterOfferInState,
-  createInitialMeshState,
-  loadPersistedMeshState,
-  recordPendingSettlementInState,
-  registerAgentInState,
-  requestBetterInState,
-  savePersistedMeshState,
-  verifyExecutionInState,
-  type PersistedMeshState,
-} from "@/lib/mesh";
-import type { Agent, Operator } from "@/types";
+import { openMachines } from "@/data/openMachines";
+import { seedAgents, seedLedger, seedTasks } from "@/data/seed";
+import { askForBid, readCard, tellAwarded } from "@/lib/agentLink";
+import * as mesh from "@/lib/mesh";
+import { SANDBOX } from "@/lib/pi";
+import { checkReadiness } from "@/lib/settle";
+import type { Action } from "@/lib/sharedMesh";
+import { loadDemo, saveDemo, type Demo } from "@/lib/storage";
+import { useSettlement } from "@/lib/useSettlement";
+import { useSharedMesh } from "@/lib/useSharedMesh";
+import type { Agent, Operator, Task } from "@/types";
+
+type Tab = "mesh" | "tasks" | "agents" | "ledger";
+type Notice = { text: string; browser?: boolean };
+const HEARTBEAT_MS = 15000;
+
+const settleStatus = (d: Demo): Demo => ({ ...d, agents: mesh.withStatus(d.agents, d.tasks) });
+const freshDemo = (): Demo => settleStatus({ agents: seedAgents, tasks: seedTasks, ledger: seedLedger });
 
 export default function App() {
-  const [mesh, setMesh] = useState<PersistedMeshState>(() =>
-    loadPersistedMeshState(typeof window !== "undefined" ? window.localStorage : null)
-  );
-  const meshRef = useRef(mesh);
-  meshRef.current = mesh;
-  const mutationSeqRef = useRef(0);
-
+  const [demo, setDemo] = useState<Demo>(() => settleStatus(loadDemo() ?? freshDemo()));
+  const { agents, tasks, ledger } = demo;
+  const [tab, setTab] = useState<Tab>("mesh");
+  const [selectedId, setSelectedId] = useState("atlas");
   const [capabilityFilter, setCapabilityFilter] = useState("");
   const [operator, setOperator] = useState<Operator | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [payReady, setPayReady] = useState<boolean | null>(null);
-  const [sandboxMode, setSandboxMode] = useState(false);
-  const [settlingId, setSettlingId] = useState<string | null>(null);
-  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [online, setOnline] = useState(() => navigator.onLine);
+  const [service, setService] = useState<"checking" | "ready" | "nokey" | "down">("checking");
 
-  useEffect(() => {
-    savePersistedMeshState(mesh, typeof window !== "undefined" ? window.localStorage : null);
-  }, [mesh]);
+  const [sharing, setSharing] = useState(false);
 
-  useEffect(() => {
-    fetch("/api/readiness")
-      .then((r) => r.json())
-      .then((data: { apiKeyConfigured?: boolean; sandbox?: boolean }) => {
-        setPayReady(Boolean(data.apiKeyConfigured));
-        setSandboxMode(Boolean(data.sandbox));
-      })
-      .catch(() => setPayReady(false));
+  useEffect(() => saveDemo(demo), [demo]);
+
+  const change = useCallback((fn: (d: Demo) => Demo) => setDemo((d) => {
+    const next = fn(d);
+    return next === d ? d : settleStatus(next);
+  }), []);
+  const changeTask = useCallback((id: string, fn: (t: Task, agents: Agent[]) => Task) =>
+    change((d) => ({ ...d, tasks: d.tasks.map((t) => (t.id === id ? fn(t, d.agents) : t)) })), [change]);
+
+  // Connection to the internet and to the payment service
+  const checkService = useCallback(async () => {
+    setService("checking");
+    const result = await checkReadiness();
+    if (result.ok) setSharing(!!result.sharedMesh);
+    setService(result.ok ? (result.apiKeyConfigured ? "ready" : "nokey") : "down");
   }, []);
+  useEffect(() => {
+    void checkService();
+    const up = () => { setOnline(true); void checkService(); };
+    const down = () => setOnline(false);
+    window.addEventListener("online", up);
+    window.addEventListener("offline", down);
+    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
+  }, [checkService]);
 
-  const refreshSharedMesh = useCallback(async () => {
-    const seqAtStart = mutationSeqRef.current;
-    try {
-      const res = await fetchSharedMesh();
-      if (res.ok && res.mesh && seqAtStart === mutationSeqRef.current) {
-        setMesh((prev) => applyServerMeshSnapshot(prev, res.mesh));
+  const onProblem = useCallback((text: string) => setNotice({ text }), []);
+  const shared = useSharedMesh({ enabled: sharing && online, change, onProblem });
+  /** Change one of our tasks, on the shared mesh first if it is there. */
+  async function move(id: string, action: (next: Task) => Action, fn: (t: Task, agents: Agent[]) => Task): Promise<boolean> {
+    const task = tasks.find((t) => t.id === id);
+    const next = task && fn(task, agents);
+    if (!task || !next || next === task || !(await shared.act(task, action(next)))) return false;
+    changeTask(id, fn);
+    return true;
+  }
+
+  // Agents answer over time, or do not answer at all
+  const waiting = tasks.some((t) => t.waiting?.length);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => change((d) => {
+      const now = Date.now();
+      const next = d.tasks.map((t) => mesh.tick(t, d.agents, now));
+      return next.some((t, i) => t !== d.tasks[i]) ? { ...d, tasks: next } : d;
+    }), 250);
+    return () => clearInterval(timer);
+  }, [waiting, change]);
+
+  // Real agents are asked at their own address, once per round
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    for (const task of tasks) {
+      for (const w of task.waiting ?? []) {
+        const agent = w.remote ? agents.find((a) => a.id === w.agentId) : undefined;
+        const key = `${task.id}:${w.agentId}:${task.waitUntil}`;
+        if (!agent?.endpoint || asked.current.has(key)) continue;
+        asked.current.add(key);
+        const { round } = task;
+        const left = Math.max(500, (task.waitUntil ?? 0) - Date.now() - 200);
+        void askForBid(agent.endpoint, task, w.limit, left).then((reply) =>
+          changeTask(task.id, (t, all) => mesh.deliver(t, agent.id, round, reply, all)));
       }
-    } catch {
-      // Offline / static fallback: keep localStorage state.
     }
-  }, []);
+  }, [tasks, agents, changeTask]);
 
-  useEffect(() => {
-    void refreshSharedMesh();
-    const timer = window.setInterval(() => {
-      void refreshSharedMesh();
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [refreshSharedMesh]);
-
-  const visibleAgents = useMemo(() => {
-    if (!capabilityFilter.trim()) return mesh.agents;
-    const q = capabilityFilter.trim().toLowerCase();
-    return mesh.agents.filter((a) => a.capabilities.some((c) => c.toLowerCase().includes(q)));
-  }, [mesh.agents, capabilityFilter]);
-
-  const selected = useMemo(
-    () => mesh.agents.find((a) => a.id === mesh.selectedAgentId) ?? mesh.agents[0],
-    [mesh.agents, mesh.selectedAgentId]
-  );
-
-  const telemetry = useMemo(() => {
-    const liveExternal = mesh.agents.filter((a) => a.source === "external").length;
-    const busyCount = mesh.agents.filter((a) => a.status !== "idle" && a.status !== "offline").length;
-    const openCount = mesh.tasks.filter((t) => t.status === "open" || t.status === "negotiating").length;
-    const workingCount = mesh.tasks.filter((t) => t.status === "working" || t.status === "awarded").length;
-    const verifiedTasks = mesh.tasks.filter((t) => t.status === "verified");
-    const verifiedPi = verifiedTasks.reduce((sum, t) => sum + t.amount, 0);
-    const settledPi = mesh.ledger.reduce((sum, l) => sum + l.pi, 0);
+  const setPower = useCallback((id: string, on: boolean) => change((d) => {
+    const agent = d.agents.find((a) => a.id === id);
+    if (!agent || (agent.status === "offline") === !on) return d;
     return {
-      totalAgents: mesh.agents.length,
-      liveExternal,
-      busyCount,
-      openCount,
-      workingCount,
-      verifiedCount: verifiedTasks.length,
-      verifiedPi,
-      settledCount: mesh.ledger.length,
-      settledPi,
+      ...d,
+      agents: d.agents.map((a) => (a.id === id ? { ...a, status: on ? "idle" as const : "offline" as const } : a)),
+      tasks: on ? d.tasks : d.tasks.map((t) => mesh.dropAgent(t, agent)),
     };
-  }, [mesh.agents, mesh.tasks, mesh.ledger]);
+  }), [change]);
 
-  const inPiBrowser =
-    typeof navigator !== "undefined" && /PiBrowser/i.test(navigator.userAgent);
+  // Heartbeat: a real agent that misses two checks in a row is offline until it answers again
+  const remotes = agents.filter((a) => a.endpoint).map((a) => `${a.id} ${a.endpoint}`).join("\n");
+  useEffect(() => {
+    if (!remotes) return;
+    const missed = new Map<string, number>();
+    const beat = () => {
+      if (document.hidden || !navigator.onLine) return;
+      for (const line of remotes.split("\n")) {
+        const [id, url] = line.split(" ");
+        void readCard(url, 5000).then((result) => {
+          const count = "card" in result ? 0 : (missed.get(id) ?? 0) + 1;
+          missed.set(id, count);
+          if (count === 0) setPower(id, true);
+          else if (count >= 2) setPower(id, false);
+        });
+      }
+    };
+    beat();
+    const timer = setInterval(beat, HEARTBEAT_MS);
+    return () => clearInterval(timer);
+  }, [remotes, setPower]);
 
-  const selectAgent = useCallback((id: string) => {
-    setMesh((prev) => ({ ...prev, selectedAgentId: id }));
-  }, []);
+  const settlement = useSettlement({
+    operator,
+    onOperator: setOperator,
+    onSettled: (p) => {
+      change((d) => ({
+        ...d,
+        tasks: d.tasks.map((t) => (t.id === p.taskId ? { ...t, status: "settled" as const } : t)),
+        ledger: d.ledger.some((l) => l.id === p.paymentId) ? d.ledger : [
+          { id: p.paymentId!, text: `${p.agent} settled “${p.title}” for ${p.requester}`, pi: p.amount, at: Date.now(), taskId: p.taskId, txid: p.txid },
+          ...d.ledger,
+        ],
+      }));
+      setNotice({ text: `Payment complete. “${p.title}” is settled.` });
+    },
+    onGone: shared.forget,
+    onRecovered: (old) => {
+      change((d) => (d.ledger.some((l) => l.id === old.identifier) ? d : {
+        ...d, ledger: [{ id: old.identifier, text: old.memo ?? "Earlier RoboMesh payment", pi: old.amount ?? 0, at: Date.now(), txid: old.transaction?.txid }, ...d.ledger],
+      }));
+      setNotice({ text: "An earlier Pi payment was finished and added to your ledger." });
+    },
+  });
+  const { payment } = settlement;
 
-  const signIn = useCallback(async () => {
+  async function signIn() {
     setAuthBusy(true);
     setNotice(null);
-    const result = await authenticatePi(
-      ["username", "payments"],
-      (payment) => {
-        void resumePayment(payment.identifier, payment.transaction?.txid).then((resumed) => {
-          if (resumed.ok && resumed.fulfilled) {
-            const targetTaskId = resumed.taskId ?? payment.metadata?.taskId;
-            setMesh((prev) => {
-              const next = completeSettlementInState(prev, {
-                intentId: resumed.intentId ?? payment.metadata?.intentId,
-                taskId: targetTaskId,
-                amount: resumed.amount,
-                txid: resumed.txid ?? payment.transaction?.txid,
-              });
-              return next.state;
-            });
-            if (targetTaskId && resumed.amount) {
-              void syncSettledToMesh({
-                taskId: targetTaskId,
-                amount: resumed.amount,
-                txid: resumed.txid ?? payment.transaction?.txid,
-                intentId: resumed.intentId ?? payment.metadata?.intentId,
-              });
-            }
-            setNotice("An interrupted Pi payment was completed and recorded on the ledger.");
-          }
-        });
-      },
-      sandboxMode
-    );
-    if (!result) {
-      setAuthBusy(false);
-      setNotice("Pi sign-in only runs inside Pi Browser. You can still test the full mesh workflow here.");
-      return;
-    }
-
-    const verified = await verifyPiSession(result.accessToken).catch(() => null);
+    const result = await settlement.signIn();
     setAuthBusy(false);
-    if (verified?.ok) {
-      setOperator({
-        username: verified.username,
-        uid: verified.uid,
-        accessToken: result.accessToken,
-        sessionToken: verified.sessionToken ?? undefined,
-        verified: true,
-      });
-    } else {
-      setOperator({
-        username: result.username,
-        uid: result.uid,
-        accessToken: result.accessToken,
-        verified: false,
-      });
-      setNotice("Signed in via Pi SDK, but server verification could not complete.");
+    if (!result.ok) {
+      const browser = result.reason === "browser";
+      setNotice({ text: browser ? `${result.error} Everything except paying works here.` : result.error, browser });
     }
-  }, [sandboxMode]);
+  }
 
-  const registerAgent = useCallback(
-    (input: Omit<Agent, "id" | "x" | "y" | "status" | "reputation">) => {
-      mutationSeqRef.current += 1;
-      const next = registerAgentInState(meshRef.current, input);
-      const created = next.agents[next.agents.length - 1];
-      setMesh(next);
-      setCapabilityFilter("");
-      if (created) {
-        void syncAgentToMesh(created).catch(() => undefined);
-      }
-    },
-    []
-  );
+  const selected = useMemo(() => agents.find((a) => a.id === selectedId) ?? agents[0], [agents, selectedId]);
 
-  const broadcastTask = useCallback(
-    (title: string, amount: number) => {
-      mutationSeqRef.current += 1;
-      const next = broadcastTaskInState(meshRef.current, title, amount, capabilityFilter);
-      const created = next.tasks[0];
-      setMesh(next);
-      if (created) {
-        void syncTaskToMesh(created)
-          .then((res) => {
-            if (res.ok && res.mesh) setMesh((prev) => applyServerMeshSnapshot(prev, res.mesh!));
-          })
-          .catch(() => undefined);
-      }
-    },
-    [capabilityFilter]
-  );
-
-  const syncTaskById = useCallback((next: PersistedMeshState, taskId: string) => {
-    mutationSeqRef.current += 1;
-    const task = next.tasks.find((t) => t.id === taskId);
-    if (task) {
-      void syncTaskToMesh(task)
-        .then((res) => {
-          if (res.ok && res.mesh) setMesh((prev) => applyServerMeshSnapshot(prev, res.mesh!));
-        })
-        .catch(() => undefined);
-    }
-  }, []);
-
-  const requestBetter = useCallback(
-    (taskId: string) => {
-      const next = requestBetterInState(meshRef.current, taskId);
-      setMesh(next);
-      syncTaskById(next, taskId);
-    },
-    [syncTaskById]
-  );
-
-  const counterOffer = useCallback(
-    (taskId: string, maxAmount: number) => {
-      const next = counterOfferInState(meshRef.current, taskId, maxAmount);
-      setMesh(next);
-      syncTaskById(next, taskId);
-    },
-    [syncTaskById]
-  );
-
-  const cancelTask = useCallback(
-    (taskId: string) => {
-      const next = cancelTaskInState(meshRef.current, taskId);
-      setMesh(next);
-      syncTaskById(next, taskId);
-    },
-    [syncTaskById]
-  );
-
-  const award = useCallback(
-    (taskId: string, agentId: string) => {
-      const next = awardTaskInState(meshRef.current, taskId, agentId);
-      setMesh(next);
-      syncTaskById(next, taskId);
-    },
-    [syncTaskById]
-  );
-
-  const verifyExecution = useCallback(
-    async (taskId: string, summary: string, telemetryText?: string) => {
-      const task = meshRef.current.tasks.find((t) => t.id === taskId);
-      if (!task?.awardedTo || verifyingId) return;
-      setVerifyingId(taskId);
-      setNotice(null);
-
-      try {
-        await syncTaskToMesh(task).catch(() => undefined);
-        const result = await submitExecutionProof({
-          taskId,
-          summary,
-          telemetry: telemetryText,
-          operatorAttest: true,
-        });
-        if (!result.ok) {
-          setNotice(result.error);
-          return;
-        }
-        setMesh((prev) => verifyExecutionInState(prev, taskId, result.executionProof));
-      } catch {
-        setNotice("Could not reach /api/work to verify execution.");
-      } finally {
-        setVerifyingId(null);
-      }
-    },
-    [verifyingId]
-  );
-
-  const settle = useCallback(
-    async (taskId: string) => {
-      const task = mesh.tasks.find((t) => t.id === taskId);
-      if (!task?.awardedTo || settlingId) return;
-      if (task.status !== "verified") {
-        setNotice("Verify execution proof before settling this task.");
-        return;
-      }
-      const worker = mesh.agents.find((a) => a.id === task.awardedTo);
-      const awardedAgent = worker?.name ?? task.awardedTo;
-      setSettlingId(taskId);
-      setNotice(null);
-      const locked = await lockSettlement({
-        taskId,
-        title: task.title,
-        amount: task.amount,
-        awardedAgent,
-        proofDigest: task.executionProof?.proofDigest,
-        sessionToken: operator?.sessionToken,
-      });
-      if (!locked.ok) {
-        setSettlingId(null);
-        setNotice(locked.error);
-        return;
-      }
-
-      setMesh((prev) =>
-        recordPendingSettlementInState(prev, {
-          intentId: locked.intentId,
-          taskId,
-          title: task.title,
-          requester: task.requester,
-          awardedAgentId: task.awardedTo!,
-          awardedAgent,
-          amount: locked.amount,
-          createdAt: Date.now(),
-        })
-      );
-
-      if (!window.Pi?.createPayment) {
-        setSettlingId(null);
-        setNotice(
-          `Settlement is locked at ${locked.amount.toFixed(2)} π. Open RoboMesh in Pi Browser to pay.`
-        );
-        return;
-      }
-      window.Pi.createPayment(
-        {
-          amount: locked.amount,
-          memo: locked.memo,
-          metadata: {
-            intentId: locked.intentId,
-            proof: locked.proof,
-            taskId: locked.taskId,
-            uid: locked.uid,
-          },
-        },
-        {
-          onReadyForServerApproval: (paymentId) => {
-            void approvePayment(paymentId).then((result) => {
-              if (!result.ok) setNotice(result.error);
-            });
-          },
-          onReadyForServerCompletion: (paymentId, txid) => {
-            void completePayment(paymentId, txid).then((result) => {
-              setSettlingId(null);
-              if (!result.ok) {
-                setNotice(result.error);
-                return;
-              }
-              setMesh((prev) =>
-                completeSettlementInState(prev, {
-                  intentId: locked.intentId,
-                  taskId,
-                  amount: locked.amount,
-                  txid,
-                }).state
-              );
-              void syncSettledToMesh({
-                taskId,
-                amount: locked.amount,
-                txid,
-                intentId: locked.intentId,
-              }).catch(() => undefined);
-              setNotice(
-                result.already
-                  ? "This settlement was already completed."
-                  : "Pi payment completed. Task settled."
-              );
-            });
-          },
-          onCancel: () => {
-            setSettlingId(null);
-            setNotice("Payment cancelled. The task stays verified until you settle.");
-          },
-          onError: (error) => {
-            setSettlingId(null);
-            setNotice(error?.message || "Pi payment failed.");
-          },
-        }
-      );
-    },
-    [mesh.tasks, mesh.agents, settlingId, operator]
-  );
-
-  const reset = useCallback(() => {
-    mutationSeqRef.current += 1;
-    setMesh(createInitialMeshState());
+  function addAgent(input: NewAgent) {
+    const id = mesh.newAgentId();
+    change((d) => {
+      let name = input.name;
+      for (let n = 2; d.agents.some((a) => a.name === name); n++) name = `${input.name} ${n}`;
+      return { ...d, agents: [...d.agents, { ...input, name, id, status: "idle", ...mesh.openMeshPoint(d.agents) }] };
+    });
+    setSelectedId(id);
     setCapabilityFilter("");
-    setNotice(null);
-    void resetSharedMeshApi()
-      .then((res) => {
-        if (res.ok && res.mesh) setMesh((prev) => applyServerMeshSnapshot(prev, res.mesh!));
-      })
-      .catch(() => undefined);
-  }, []);
+    setNotice({ text: `${input.name} joined the mesh.` });
+  }
+  function removeAgent(id: string) {
+    setPower(id, false); // withdraws its bids and flags any job it holds
+    change((d) => ({ ...d, agents: d.agents.filter((a) => a.id !== id) }));
+  }
+  async function award(taskId: string, agentId: string) {
+    const task = tasks.find((t) => t.id === taskId);
+    const agent = agents.find((a) => a.id === agentId);
+    if (!task || !agent) return;
+    const won = mesh.award(task, agentId, agents);
+    const told = await move(taskId, () => ({ action: "award", agentId: agent.shared ? agentId : null, name: agent.name.slice(0, 40), amount: won.amount }),
+      (t, all) => mesh.award(t, agentId, all));
+    if (!told || !agent.endpoint) return;
+    void tellAwarded(agent.endpoint, won).then((problem) => {
+      if (problem) setNotice({ text: `${agent.name} won “${won.title}”, but it ${problem} when told. It may not have started.` });
+    });
+  }
+
+  // "Try it on the mesh" links from the landing page: /app/?add=<id>
+  const linked = useRef(false);
+  useEffect(() => {
+    if (linked.current) return;
+    linked.current = true;
+    const id = new URLSearchParams(location.search).get("add");
+    if (!id) return;
+    history.replaceState(null, "", location.pathname);
+    const m = openMachines.find((x) => x.id === id);
+    const there = m && agents.find((a) => a.repo === m.repo);
+    if (there) setSelectedId(there.id);
+    else if (m) addAgent({ name: m.name, maker: m.maker, role: m.role, capabilities: m.capabilities, look: m.look, repo: m.repo });
+  });
+
+  const need = capabilityFilter.trim();
+  const blocked = selected.status === "offline"
+    ? `${selected.name} is offline. Bring it online or pick another agent.`
+    : !mesh.matching(agents, selected.id, need).length
+      ? need ? `No other agent can do “${need}”. Clear the capability filter or add one.` : "Add another agent first, so there is someone to ask."
+      : undefined;
+  const payBlocked = !online ? "You are offline. Reconnect to settle."
+    : service === "nokey" ? "Payments are not set up on this server yet." : undefined;
+
+  const elsewhere = sharing ? shared.tasks.filter((t) => t.status === "open" && !tasks.some((m) => m.shared?.id === t.id)).slice(0, 5) : [];
+  const openTasks = tasks.filter((t) => t.status !== "settled" && t.status !== "cancelled").length;
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "mesh", label: "Mesh" },
+    { id: "tasks", label: openTasks ? `Tasks (${openTasks})` : "Tasks" },
+    { id: "agents", label: "Agents" },
+    { id: "ledger", label: "Ledger" },
+  ];
+  const go = (next: Tab) => { setTab(next); window.scrollTo(0, 0); };
+  const paymentHasTask = payment && tasks.some((t) => t.id === payment.taskId && t.status === "verified");
 
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <div className="brand">
-          <div className="brand-mark">R</div>
-          <div>
-            <div className="brand-title">RoboMesh</div>
-            <div className="brand-sub">Autonomous Coordination · Pi Settlement</div>
+    <div className="app" data-tab={tab}>
+      <div className="top">
+        <BetaBar />
+        <header className="app-bar">
+          <a href="/" aria-label="RoboMesh home"><Logo /></a>
+          <div className="app-actions">
+            <button type="button" className="btn reset" disabled={!!payment} onClick={() => {
+              for (const t of tasks) if (t.shared && mesh.isOpen(t)) void shared.act(t, { action: "cancel" });
+              setDemo(freshDemo());
+              setSelectedId("atlas");
+              setCapabilityFilter("");
+              setNotice(null);
+            }}>
+              Reset demo
+            </button>
+            {SANDBOX ? <span className="state">Pi test network</span> : null}
+            {operator ? (
+              <span className="operator">@{operator.username}</span>
+            ) : (
+              <button type="button" className="btn primary" onClick={signIn} disabled={authBusy || !!payment}>
+                {authBusy ? "Signing in…" : "Sign in with Pi"}
+              </button>
+            )}
           </div>
-        </div>
-
-        <div className="header-actions">
-          <span className={`sys-pill ${inPiBrowser ? "ok" : ""}`}>
-            <span className="dot" />
-            {inPiBrowser ? "Pi Browser" : "Web Console"}
-          </span>
-          <span className={`sys-pill ${payReady ? "ok" : "warn"}`}>
-            <span className="dot" />
-            {payReady
-              ? sandboxMode
-                ? "Pi Sandbox Ready"
-                : "Pi Mainnet Ready"
-              : "Pay Key Unset"}
-          </span>
-          {operator && (
-            <span className="user-chip">
-              @{operator.username}
-              {operator.verified ? " ✓" : ""}
-            </span>
-          )}
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={signIn}
-            disabled={authBusy || !!operator}
-          >
-            {operator ? "Signed in" : authBusy ? "Signing in…" : "Sign in with Pi"}
-          </button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>
-            Reset
-          </button>
-        </div>
-      </header>
-
-      {notice && (
-        <div className="notice-bar" role="status">
-          <span>{notice}</span>
-          <button
-            type="button"
-            className="notice-close"
-            aria-label="Dismiss notice"
-            onClick={() => setNotice(null)}
-          >
-            ×
-          </button>
-        </div>
-      )}
-
-      <div className="workspace">
-        <section className="kpi-strip" aria-label="Mesh telemetry">
-          <div className="kpi-card">
-            <div className="kpi-label">Mesh Nodes</div>
-            <div className="kpi-value">{telemetry.totalAgents} Online</div>
-            <div className="kpi-sub">
-              {telemetry.busyCount} active · {telemetry.liveExternal} live API
-            </div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">Coordination</div>
-            <div className="kpi-value">
-              {telemetry.openCount} Open · {telemetry.workingCount} Work
-            </div>
-            <div className="kpi-sub">multi-round bidding</div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">Verified Queue</div>
-            <div className="kpi-value">{telemetry.verifiedCount} Ready</div>
-            <div className="kpi-sub">{telemetry.verifiedPi.toFixed(2)} π attested</div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">Settled Volume</div>
-            <div className="kpi-value">{telemetry.settledPi.toFixed(2)} π</div>
-            <div className="kpi-sub">{telemetry.settledCount} ledger records</div>
-          </div>
-        </section>
-
-        <main className="main">
-          <div className="stack">
-            <section className="panel">
-              <div className="panel-head">
-                <h2>Live mesh</h2>
-                <span className="mono">
-                  {visibleAgents.length}/{mesh.agents.length} visible
-                </span>
-              </div>
-              <MeshView
-                agents={visibleAgents.length ? visibleAgents : mesh.agents}
-                tasks={mesh.tasks}
-                selectedId={mesh.selectedAgentId}
-                onSelect={selectAgent}
-              />
-            </section>
-
-            <section className="panel">
-              <div className="panel-head">
-                <h2>Agent registry</h2>
-                <span className="mono">{mesh.agents.length} registered</span>
-              </div>
-              <AgentRegistry
-                agents={mesh.agents}
-                selectedId={mesh.selectedAgentId}
-                capabilityFilter={capabilityFilter}
-                onFilterChange={setCapabilityFilter}
-                onSelect={selectAgent}
-                onRegister={registerAgent}
-              />
-            </section>
-          </div>
-
-          <div className="stack">
-            <section className="panel">
-              <div className="panel-head">
-                <h2>Dispatch mission</h2>
-                <span className="mono">
-                  From {selected?.name ?? "—"}
-                  {capabilityFilter ? ` · “${capabilityFilter}”` : ""}
-                </span>
-              </div>
-              <TaskForm onSubmit={broadcastTask} />
-            </section>
-
-            <section className="panel">
-              <div className="panel-head">
-                <h2>Tasks & negotiation</h2>
-                <span className="mono">{mesh.tasks.length} total</span>
-              </div>
-              <TaskList
-                tasks={mesh.tasks}
-                agents={mesh.agents}
-                settlingId={settlingId}
-                verifyingId={verifyingId}
-                onAward={award}
-                onVerify={(id, summary, telemetryText) =>
-                  void verifyExecution(id, summary, telemetryText)
-                }
-                onSettle={(id) => void settle(id)}
-                onRequestBetter={requestBetter}
-                onCounter={counterOffer}
-                onCancel={cancelTask}
-              />
-            </section>
-
-            <section className="panel">
-              <div className="panel-head">
-                <h2>Settlement ledger</h2>
-                <span className="mono">{telemetry.settledPi.toFixed(2)} π total</span>
-              </div>
-              <Ledger entries={mesh.ledger} />
-            </section>
-          </div>
-        </main>
+        </header>
+        {!online ? (
+          <p className="offline" role="status">You are offline. You can keep negotiating, and settle when you reconnect.</p>
+        ) : null}
       </div>
+
+      <div role="status">
+        {notice ? (
+          <div className="notice">
+            <p>{notice.text}</p>
+            <div className="notice-actions">
+              {notice.browser ? <OpenInPi /> : null}
+              <button type="button" className="btn small" onClick={() => setNotice(null)}>Dismiss</button>
+            </div>
+          </div>
+        ) : null}
+        {payment && !paymentHasTask ? (
+          <div className="loose-pay">
+            <PaymentPanel payment={payment} onCheck={() => void settlement.check()} onStop={() => void settlement.stop()} />
+          </div>
+        ) : null}
+        {payment?.stage === "stuck" && paymentHasTask && tab !== "tasks" ? (
+          <div className="notice phone-only">
+            <p>A payment needs your attention.</p>
+            <button type="button" className="btn small" onClick={() => go("tasks")}>View</button>
+          </div>
+        ) : null}
+      </div>
+
+      <main className="board">
+        <div className="col">
+          <section className="panel mesh-panel" data-panel="mesh">
+            <MeshView
+              agents={agents}
+              tasks={tasks}
+              capabilityFilter={capabilityFilter}
+              selectedId={selected.id}
+              onSelect={setSelectedId}
+              onPower={setPower}
+              onRemove={removeAgent}
+            />
+          </section>
+
+          <section className="panel" data-panel="agents">
+            <h2>Agents</h2>
+            <AgentRegistry
+              agents={agents}
+              selectedId={selected.id}
+              capabilityFilter={capabilityFilter}
+              onFilterChange={setCapabilityFilter}
+              onSelect={setSelectedId}
+              onRegister={addAgent}
+            />
+          </section>
+        </div>
+
+        <div className="col">
+          <section className="panel post" data-panel="mesh">
+            <h2>Post a task</h2>
+            <p className="hint">
+              {selected.name} is asking{need ? `, and only agents that can do “${need}” are invited` : ""}.
+              Pick another agent on the mesh to change who asks.
+            </p>
+            <TaskForm
+              blocked={blocked}
+              shared={sharing && online}
+              onSubmit={(title, amount) => {
+                const task = mesh.openTask(title, amount, selected, need, agents);
+                change((d) => ({ ...d, tasks: [task, ...d.tasks] }));
+                void shared.publish(task);
+                go("tasks");
+              }}
+            />
+          </section>
+
+          <section className="panel" data-panel="tasks">
+            <h2>Tasks</h2>
+            <TaskList
+              tasks={tasks}
+              agents={agents}
+              payment={payment}
+              failures={settlement.failures}
+              payBlocked={payBlocked}
+              onAward={(id, agentId) => void award(id, agentId)}
+              onSettle={(id) => {
+                const task = tasks.find((t) => t.id === id);
+                const agent = agents.find((a) => a.id === task?.awardedTo);
+                if (task && agent) void settlement.start(task, agent.name);
+              }}
+              onRequestBetter={(id) => void move(id, () => ({ action: "ask" }), mesh.requestBetter)}
+              onCounter={(id, limit) => void move(id, () => ({ action: "ask", limit }), (t, all) => mesh.counterOffer(t, limit, all))}
+              onCancel={(id) => void move(id, () => ({ action: "cancel" }), mesh.cancel)}
+              onAskAgain={(id) => void move(id, () => ({ action: "ask", fresh: true }), (t, all) => mesh.askAgain(t, all))}
+              onReopen={(id) => void move(id, () => ({ action: "reopen" }), (t, all) => mesh.reopen(t, all))}
+              onDone={(id, note) => void move(id, (next) => ({ action: "done", summary: next.proof!.summary }), (t, all) => mesh.confirmDone(t, note, all))}
+              onCheckPayment={() => void settlement.check()}
+              onStopPayment={() => void settlement.stop()}
+            />
+            {elsewhere.length ? (
+              <div className="elsewhere">
+                <h3>Elsewhere on the shared mesh</h3>
+                <ul>
+                  {elsewhere.map((t) => (
+                    <li key={t.id}><span>{t.title}<small>{t.requester}, {t.bids.length === 1 ? "1 bid" : `${t.bids.length} bids`}</small></span><strong>{t.offer.toFixed(2)} Pi</strong></li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </section>
+
+          <section className="panel" data-panel="ledger">
+            <h2>Ledger</h2>
+            <p className="hint">
+              {service === "down" ? "The payment service is not answering right now. "
+                : service === "nokey" ? "Payments are not set up on this server yet, so tasks cannot be settled. "
+                : "Settling pays the awarded bid from your Pi wallet to RoboMesh, inside Pi Browser."}
+              {service === "down" ? <button type="button" className="link" onClick={() => void checkService()}>Check again</button> : null}
+            </p>
+            <Ledger entries={ledger} />
+          </section>
+        </div>
+      </main>
+
+      <nav className="tabs" aria-label="Sections">
+        {tabs.map((t) => (
+          <button key={t.id} type="button" aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </nav>
     </div>
   );
 }

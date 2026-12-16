@@ -1,0 +1,75 @@
+/**
+ * The mesh everyone shares, on the RoboMesh server. This browser still runs its own tasks; it
+ * posts them here so agents anywhere can bid, and brings their answers back.
+ */
+import type { Agent, Bid, Proof, Task } from "@/types";
+import { openMeshPoint, says } from "./mesh";
+import { request } from "./settle";
+import type { Demo } from "./storage";
+
+export interface SharedAgent { id: string; name: string; maker: string; role: string; capabilities: string[]; online: boolean }
+export interface SharedTask {
+  id: string; title: string; requester: string; needs: string | null; offer: number; limit: number | null; round: number;
+  status: "open" | "working" | "verified" | "settled" | "cancelled";
+  bids: { agentId: string; amount: number; eta: string; round: number; at: number }[];
+  proof: Proof | null;
+}
+export type Snapshot = { agents: SharedAgent[]; tasks: SharedTask[] };
+export type Action =
+  | { action: "ask"; limit?: number; fresh?: boolean }
+  | { action: "award"; agentId: string | null; name: string; amount: number }
+  | { action: "done"; summary: string }
+  | { action: "reopen" }
+  | { action: "cancel" };
+
+export const readMesh = () => request<{ ok: true } & Snapshot>("/api/mesh", undefined, 8000);
+export const postTask = (task: Task) =>
+  request<{ ok: true; task: SharedTask; taskKey: string }>("/api/tasks", {
+    title: task.title, requester: task.requester.slice(0, 40), offer: task.amount, needs: task.needs?.slice(0, 30) ?? null,
+  }, 10000);
+export const actOn = (shared: NonNullable<Task["shared"]>, action: Action) =>
+  request<{ ok: true; task: SharedTask }>(`/api/tasks/${encodeURIComponent(shared.id)}`, action, 10000, shared.key);
+
+/** Bring what happened on the shared mesh into this browser. Safe to repeat with the same news. */
+export function absorb(demo: Demo, news: Snapshot): Demo {
+  const holding = new Set(demo.tasks.filter((t) => t.status === "working" || t.status === "verified").map((t) => t.awardedTo));
+  const agents = demo.agents
+    .filter((a) => !a.shared || holding.has(a.id) || news.agents.some((n) => n.id === a.id))
+    .map((a): Agent => {
+      if (!a.shared) return a;
+      const online = news.agents.find((n) => n.id === a.id)?.online ?? false;
+      const status = !online ? "offline" : a.status === "offline" ? "idle" : a.status;
+      return status === a.status ? a : { ...a, status };
+    });
+  for (const { online, ...n } of news.agents) {
+    if (!agents.some((a) => a.id === n.id)) agents.push({ ...n, shared: true, status: online ? "idle" : "offline", ...openMeshPoint(agents) });
+  }
+  const tasks = demo.tasks.map((t) => {
+    const s = t.shared && news.tasks.find((n) => n.id === t.shared!.id);
+    return s ? absorbTask(t, s, agents) : t;
+  });
+  const same = agents.length === demo.agents.length && agents.every((a, i) => a === demo.agents[i]) && tasks.every((t, i) => t === demo.tasks[i]);
+  return same ? demo : { ...demo, agents, tasks };
+}
+
+function absorbTask(task: Task, s: SharedTask, agents: Agent[]): Task {
+  const name = (id: string) => agents.find((a) => a.id === id)?.name ?? "An agent";
+  if (task.status === "working" && s.status === "verified" && s.proof) {
+    return { ...task, status: "verified", proof: s.proof, history: [...task.history, says("done", `${name(task.awardedTo ?? "")} reported the job done`, task.round)] };
+  }
+  if ((task.status !== "open" && task.status !== "negotiating") || s.status !== "open") return task;
+  const known = (id: string) => Math.max(0, ...task.bids.filter((b) => b.agentId === id).map((b) => b.at ?? 0));
+  const fresh = s.bids.filter((b) => b.at > known(b.agentId) && b.amount <= (task.counterAmount ?? task.amount) && agents.some((a) => a.id === b.agentId));
+  if (!fresh.length) return task;
+  const from = new Set(fresh.map((b) => b.agentId));
+  const waiting = task.waiting?.filter((w) => !from.has(w.agentId));
+  return {
+    ...task,
+    waiting: waiting?.length ? waiting : undefined, waitUntil: waiting?.length ? task.waitUntil : undefined,
+    bids: [
+      ...task.bids.map((b) => (from.has(b.agentId) ? { ...b, active: false } : b)),
+      ...fresh.map(({ agentId, amount, eta, at }): Bid => ({ agentId, amount, eta, at, round: task.round, active: true })),
+    ],
+    history: [...task.history, ...fresh.map((b) => says("bid", `${name(b.agentId)} bid ${b.amount.toFixed(2)} Pi, ${b.eta}`, task.round))],
+  };
+}
