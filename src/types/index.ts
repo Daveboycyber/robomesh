@@ -5,6 +5,7 @@ export type TaskStatus =
   | "negotiating"
   | "awarded"
   | "working"
+  | "verified"
   | "settled"
   | "cancelled";
 
@@ -18,6 +19,8 @@ export interface Agent {
   x: number;
   y: number;
   reputation?: number;
+  source?: "seed" | "ui" | "external";
+  endpoint?: string;
 }
 
 export interface Bid {
@@ -35,6 +38,7 @@ export type NegotiationEventType =
   | "counter"
   | "revise"
   | "award"
+  | "attest"
   | "cancel";
 
 export interface NegotiationEvent {
@@ -43,6 +47,16 @@ export interface NegotiationEvent {
   type: NegotiationEventType;
   message: string;
   round: number;
+}
+
+export interface ExecutionProof {
+  agentId: string;
+  summary: string;
+  telemetry?: string;
+  outputHash?: string;
+  proofDigest: string;
+  verifiedAt: number;
+  source: "external" | "operator";
 }
 
 export interface Task {
@@ -60,6 +74,9 @@ export interface Task {
   round: number;
   history: NegotiationEvent[];
   awardedTo?: string;
+  executionProof?: ExecutionProof;
+  txid?: string;
+  settledAt?: number;
   createdAt: number;
 }
 
@@ -69,12 +86,26 @@ export interface LedgerEntry {
   pi: number;
   at: number;
   taskId?: string;
+  txid?: string;
 }
 
 export interface Operator {
   username: string;
   uid?: string;
   accessToken?: string;
+  sessionToken?: string;
+  verified?: boolean;
+}
+
+export interface PendingSettlement {
+  intentId: string;
+  taskId: string;
+  title: string;
+  requester: string;
+  awardedAgentId: string;
+  awardedAgent: string;
+  amount: number;
+  createdAt: number;
 }
 
 export interface MeshState {
@@ -83,4 +114,5 @@ export interface MeshState {
   ledger: LedgerEntry[];
   selectedAgentId: string | null;
   operator: Operator | null;
+  pendingSettlements?: Record<string, PendingSettlement>;
 }

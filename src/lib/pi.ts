@@ -1,10 +1,11 @@
 /**
- * Pi Network client helpers (Production / Mainnet).
+ * Pi Network client helpers (Production / Mainnet by default; optional Sandbox).
  */
 
 export type IncompletePayment = {
   identifier: string;
   transaction?: { txid?: string };
+  metadata?: { intentId?: string; taskId?: string };
 };
 
 declare global {
@@ -33,10 +34,12 @@ declare global {
 
 let initialized = false;
 
-export function initPi(): void {
+export function initPi(sandbox?: boolean): void {
   if (initialized || typeof window === "undefined" || !window.Pi) return;
+  const useSandbox =
+    sandbox ?? (import.meta.env?.VITE_PI_SANDBOX === "true");
   try {
-    window.Pi.init({ version: "2.0", sandbox: false });
+    window.Pi.init({ version: "2.0", sandbox: Boolean(useSandbox) });
     initialized = true;
   } catch (e) {
     console.warn("Pi.init failed", e);
@@ -45,9 +48,10 @@ export function initPi(): void {
 
 export async function authenticatePi(
   scopes: string[] = ["username", "payments"],
-  onIncomplete?: (payment: IncompletePayment) => void
+  onIncomplete?: (payment: IncompletePayment) => void,
+  sandbox?: boolean
 ): Promise<{ username: string; uid: string; accessToken: string } | null> {
-  initPi();
+  initPi(sandbox);
   if (!window.Pi) {
     console.warn("Pi SDK not available — open in Pi Browser");
     return null;

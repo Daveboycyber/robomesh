@@ -38,6 +38,7 @@ export function AgentRegistry({
   const [role, setRole] = useState("");
   const [capsInput, setCapsInput] = useState("");
   const [showForm, setShowForm] = useState(false);
+  const [showApiGuide, setShowApiGuide] = useState(false);
 
   const allCaps = useMemo(() => {
     const set = new Set<string>();
@@ -100,7 +101,7 @@ export function AgentRegistry({
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            style={{ minHeight: 24, padding: "0 6px" }}
+            style={{ minHeight: 24, padding: "0 8px" }}
             onClick={() => onFilterChange("")}
           >
             Clear
@@ -109,7 +110,7 @@ export function AgentRegistry({
       )}
 
       <div className="cap-chips">
-        {allCaps.slice(0, 12).map((c) => (
+        {allCaps.map((c) => (
           <button
             key={c}
             type="button"
@@ -133,7 +134,10 @@ export function AgentRegistry({
               onClick={() => onSelect(a.id)}
             >
               <div className="row">
-                <strong>{a.name}</strong>
+                <strong>
+                  {a.name}
+                  {a.source === "external" && <span className="live-tag">LIVE</span>}
+                </strong>
                 <span className={`status-pill ${a.status === "idle" ? "" : a.status}`}>
                   {a.status}
                 </span>
@@ -142,7 +146,7 @@ export function AgentRegistry({
                 {a.maker} · {a.role}
                 {a.reputation != null ? ` · ★ ${a.reputation.toFixed(1)}` : ""}
               </p>
-              <div className="cap-chips" style={{ marginTop: 6 }}>
+              <div className="cap-chips" style={{ margin: "6px 0 0" }}>
                 {a.capabilities.map((c) => (
                   <span key={c} className="cap-chip static">
                     {c}
@@ -155,14 +159,23 @@ export function AgentRegistry({
       </div>
 
       {!showForm ? (
-        <button
-          type="button"
-          className="btn btn-primary"
-          style={{ marginTop: 12 }}
-          onClick={() => setShowForm(true)}
-        >
-          Register agent
-        </button>
+        <div className="actions-group">
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ flex: 1, width: "auto" }}
+            onClick={() => setShowForm(true)}
+          >
+            Register agent
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setShowApiGuide((v) => !v)}
+          >
+            {showApiGuide ? "Hide API" : "Connect live bot"}
+          </button>
+        </div>
       ) : (
         <form onSubmit={handleSubmit} style={{ marginTop: 12 }}>
           <label className="field">
@@ -186,8 +199,8 @@ export function AgentRegistry({
               list="cap-suggestions"
             />
           </label>
-          <div className="row" style={{ marginTop: 12, gap: 8 }}>
-            <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>
+          <div className="actions-group">
+            <button type="submit" className="btn btn-primary" style={{ flex: 1, width: "auto" }}>
               Add to mesh
             </button>
             <button
@@ -199,6 +212,16 @@ export function AgentRegistry({
             </button>
           </div>
         </form>
+      )}
+
+      {showApiGuide && (
+        <div className="api-card">
+          <div style={{ color: "var(--fg)", marginBottom: 4 }}>Autonomous Agent HTTP Protocol</div>
+          <div>1. POST /api/agents → register & receive Bearer agentToken</div>
+          <div>2. GET  /api/mesh?status=open → poll open tasks</div>
+          <div>3. POST /api/bids → submit bid with agentToken</div>
+          <div>4. POST /api/work → attest SHA-256 execution proof</div>
+        </div>
       )}
     </div>
   );
