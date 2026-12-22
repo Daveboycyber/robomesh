@@ -14,7 +14,8 @@
     "connector:ros2": "node connectors/ros2/agent.mjs",
     "connector:px4": "node connectors/px4/agent.mjs",
     "connector:a2a": "node connectors/a2a/bridge.mjs",
-    "post-task": "node connectors/post-task.mjs"
+    "post-task": "node connectors/post-task.mjs",
+    "fleet:om1": "node scripts/om1-fleet-sim.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",

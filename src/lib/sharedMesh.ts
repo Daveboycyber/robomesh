@@ -24,7 +24,7 @@ export interface SharedTask {
   resolution?: { refund: number; by: "agent" | "admin" | "operator" | "timeout" | "failed"; at: number } | null;
   /** The last agent that won it and gave it back */
   failure?: { agentId: string; name: string; reason: string; at: number } | null;
-  split?: { fee: number; owner: number; refund: number; feeBps: number } | null;
+  split?: { fee: number; owner: number; refund: number; feeBps: number; physical?: number; compute?: number } | null;
 }
 export type Snapshot = { agents: SharedAgent[]; tasks: SharedTask[] };
 export type Action =

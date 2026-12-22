@@ -30,7 +30,11 @@ export interface Dispute {
 export interface Resolution { refund: number; by: "agent" | "admin" | "operator" | "timeout" | "failed"; at: number }
 /** The last agent that won the job and could not do it. */
 export interface Failure { agentId: string; name: string; reason: string; at: number }
-export interface Split { fee: number; owner: number; refund: number; feeBps: number }
+export interface Split {
+  fee: number; owner: number; refund: number; feeBps: number;
+  /** Of the owner amount: the physical robot operator and the compute node. Sums to owner. */
+  physical: number; compute: number;
+}
 
 export type TaskStatus = "open" | "working" | "verified" | "disputed" | "settled" | "refunded" | "cancelled";
 

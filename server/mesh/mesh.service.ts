@@ -31,10 +31,23 @@ const round7 = (n: number) => Math.round(n * 1e7) / 1e7;
 const ttlOf = (t: SharedTask) => (t.escrow ? KEEP_MONEY : KEEP);
 const profileKey = (agentId: string) => `profile:${agentId}`;
 
+/** Share of the owner amount that goes to the physical robot operator. The rest is compute. */
+export const physicalShare = () => {
+  const n = Number(process.env.PHYSICAL_SHARE ?? 0.8);
+  return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0.8;
+};
+
 export function splitOf(amount: number, refund: number, bps = feeBps()): Split {
   const base = round7(Math.max(0, amount - refund));
   const fee = Math.floor(base * bps) / 1e4;
-  return { fee: round7(fee), owner: round7(base - fee), refund: round7(Math.min(refund, amount)), feeBps: bps };
+  const owner = round7(base - fee);
+  // Micro-Pi units so physical + compute is exactly the owner amount.
+  const units = Math.round(owner * 1e7);
+  const physicalUnits = Math.round(units * physicalShare());
+  return {
+    fee: round7(fee), owner, refund: round7(Math.min(refund, amount)), feeBps: bps,
+    physical: physicalUnits / 1e7, compute: (units - physicalUnits) / 1e7,
+  };
 }
 
 /** What anyone may see of a task: no key, and not who paid. */

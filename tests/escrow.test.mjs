@@ -181,7 +181,7 @@ test("paid money is held, released with the fee taken, and owed to the owner", a
 
   const { task } = await job.act({ action: "release" });
   assert.equal(task.status, "settled");
-  assert.deepEqual(task.split, { fee: 0.06, owner: 1.94, refund: 0, feeBps: 300 });
+  assert.deepEqual(task.split, { fee: 0.06, owner: 1.94, refund: 0, feeBps: 300, physical: 1.552, compute: 0.388 });
   const owed = (await payouts()).find((p) => p.taskId === task.id);
   assert.equal(owed.kind, "owner");
   assert.equal(owed.amount, 1.94);
@@ -201,7 +201,7 @@ test("a dispute the agent accepts refunds the operator and pays the agent the re
   const answered = await arm.signed("POST", "disputes", { taskId: task.id, accept: true, note: "Fair, bin was short" });
   assert.equal(answered.task.status, "settled");
   assert.equal(answered.task.resolution.by, "agent");
-  assert.deepEqual(answered.task.split, { fee: 0.045, owner: 1.455, refund: 0.5, feeBps: 300 });
+  assert.deepEqual(answered.task.split, { fee: 0.045, owner: 1.455, refund: 0.5, feeBps: 300, physical: 1.164, compute: 0.291 });
   const mine = (await payouts()).filter((p) => p.taskId === task.id).map((p) => [p.kind, p.amount]).sort();
   assert.deepEqual(mine, [["owner", 1.455], ["refund", 0.5]]);
 });
