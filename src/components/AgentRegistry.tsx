@@ -137,6 +137,14 @@ export function AgentRegistry({
                 <strong>
                   {a.name}
                   {a.source === "external" && <span className="live-tag">LIVE</span>}
+                  {a.identityVerified && (
+                    <span
+                      className="id-tag"
+                      title={a.keyFingerprint ? `Ed25519 ${a.keyFingerprint}` : "Ed25519 verified"}
+                    >
+                      ID ✓
+                    </span>
+                  )}
                 </strong>
                 <span className={`status-pill ${a.status === "idle" ? "" : a.status}`}>
                   {a.status}

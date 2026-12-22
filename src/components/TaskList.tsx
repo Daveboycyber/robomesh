@@ -201,6 +201,7 @@ export function TaskList({
                             {" · "}
                             {bid.amount.toFixed(2)} π · {bid.eta}
                             {bid.note ? ` · ${bid.note}` : ""}
+                            {bid.signatureVerified ? " · sig ✓" : ""}
                             {isBest ? " · best" : ""}
                           </span>
                           <button
@@ -340,6 +341,7 @@ export function TaskList({
                   </div>
                   <div className="mono" style={{ marginTop: 4 }}>
                     digest {shortDigest(t.executionProof.proofDigest)}
+                    {t.executionProof.signatureVerified ? " · Ed25519 ✓" : ""}
                     {t.executionProof.telemetry ? ` · ${t.executionProof.telemetry}` : ""}
                   </div>
                 </div>

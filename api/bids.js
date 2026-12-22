@@ -1,8 +1,10 @@
 import crypto from "node:crypto";
 import {
+  canonicalBidPayload,
   extractAgentToken,
   getSharedMesh,
   saveSharedMesh,
+  verifyEd25519Signature,
   verifySecret,
 } from "./_lib/meshStore.mjs";
 import { cleanId, normalizePiAmount, publicError } from "./_lib/payments.mjs";
@@ -40,6 +42,27 @@ export default async function handler(req, res) {
       throw new Error(`Task is ${task.status} and no longer accepting bids.`);
     }
 
+    const signature = typeof body.signature === "string" ? body.signature.trim() : "";
+    let signatureVerified = false;
+    if (agent.publicKey || signature) {
+      if (!agent.publicKey) {
+        res.status(401).json({ ok: false, error: "Agent has no registered Ed25519 publicKey." });
+        return;
+      }
+      const payload = canonicalBidPayload({
+        taskId,
+        agentId,
+        amount,
+        eta,
+        round: task.round,
+      });
+      if (!signature || !verifyEd25519Signature(agent.publicKey, payload, signature)) {
+        res.status(401).json({ ok: false, error: "Invalid or missing Ed25519 bid signature." });
+        return;
+      }
+      signatureVerified = true;
+    }
+
     const updatedBids = [
       ...(task.bids || []).map((b) => (b.agentId === agentId ? { ...b, active: false } : b)),
       {
@@ -49,6 +72,7 @@ export default async function handler(req, res) {
         note: note || "external bid",
         round: task.round,
         active: true,
+        ...(signatureVerified ? { signature, signatureVerified: true } : {}),
       },
     ];
 
@@ -62,7 +86,7 @@ export default async function handler(req, res) {
           id: `h_${crypto.randomBytes(3).toString("hex")}`,
           at: Date.now(),
           type: "bid",
-          message: `${agent.name} bid ${amount.toFixed(2)} π · ${eta} (live)`,
+          message: `${agent.name} bid ${amount.toFixed(2)} π · ${eta} (live${signatureVerified ? ", Ed25519 signed" : ""})`,
           round: task.round,
         },
       ],

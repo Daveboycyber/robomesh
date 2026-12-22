@@ -859,6 +859,18 @@ label.field textarea:focus {
   vertical-align: middle;
 }
 
+.id-tag {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: var(--cyan-soft);
+  color: var(--cyan);
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
 /* Negotiation log */
 .nego-log {
   list-style: none;

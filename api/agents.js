@@ -1,7 +1,9 @@
 import crypto from "node:crypto";
 import {
+  fingerprintPublicKey,
   getSharedMesh,
   hashSecret,
+  normalizeEd25519PublicKey,
   parseCapabilities,
   saveSharedMesh,
 } from "./_lib/meshStore.mjs";
@@ -43,6 +45,13 @@ export default async function handler(req, res) {
         throw new Error("Agent name, maker, and role are required.");
       }
 
+      let publicKey = "";
+      let keyFingerprint = "";
+      if (body.publicKey !== undefined && body.publicKey !== null && String(body.publicKey).trim() !== "") {
+        publicKey = normalizeEd25519PublicKey(body.publicKey);
+        keyFingerprint = fingerprintPublicKey(publicKey);
+      }
+
       const id = `ext_${crypto.randomBytes(4).toString("hex")}`;
       const agentToken = `rm_${crypto.randomBytes(18).toString("hex")}`;
       await setRecord("agent_token", id, hashSecret(agentToken));
@@ -60,6 +69,9 @@ export default async function handler(req, res) {
         reputation: 4.5,
         source: "external",
         ...(endpoint ? { endpoint } : {}),
+        ...(publicKey
+          ? { publicKey, keyFingerprint, identityVerified: true }
+          : {}),
       };
 
       await saveSharedMesh({

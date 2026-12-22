@@ -21,6 +21,9 @@ export interface Agent {
   reputation?: number;
   source?: "seed" | "ui" | "external";
   endpoint?: string;
+  publicKey?: string;
+  keyFingerprint?: string;
+  identityVerified?: boolean;
 }
 
 export interface Bid {
@@ -30,6 +33,8 @@ export interface Bid {
   note?: string;
   round: number;
   active: boolean;
+  signature?: string;
+  signatureVerified?: boolean;
 }
 
 export type NegotiationEventType =
@@ -57,6 +62,9 @@ export interface ExecutionProof {
   proofDigest: string;
   verifiedAt: number;
   source: "external" | "operator";
+  signature?: string;
+  signatureVerified?: boolean;
+  keyFingerprint?: string;
 }
 
 export interface Task {

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -13,6 +14,7 @@ const agentsHandler = (await import("../api/agents.js")).default;
 const bidsHandler = (await import("../api/bids.js")).default;
 const workHandler = (await import("../api/work.js")).default;
 const settlementHandler = (await import("../api/settlement.js")).default;
+const { canonicalBidPayload, canonicalWorkPayload } = await import("../api/_lib/meshStore.mjs");
 
 function mockRes() {
   const res = {
@@ -167,4 +169,152 @@ test("external agent registers, bids, verifies execution proof, and unlocks sett
   );
   assert.equal(settleRes.statusCode, 200);
   assert.equal(settleRes.body.ok, true);
+});
+
+test("Ed25519 agent registers publicKey, signs bid and execution proof, and rejects tampering", async () => {
+  const resetRes = mockRes();
+  await meshHandler({ method: "POST", body: { action: "reset" } }, resetRes);
+  assert.equal(resetRes.statusCode, 200);
+
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
+  const pubPem = publicKey.export({ format: "pem", type: "spki" }).toString();
+
+  // Reject invalid publicKey
+  const badKeyRes = mockRes();
+  await agentsHandler(
+    {
+      method: "POST",
+      body: {
+        name: "BadKeyBot",
+        maker: "TestLab",
+        role: "Courier",
+        publicKey: "not-a-valid-key",
+      },
+    },
+    badKeyRes
+  );
+  assert.equal(badKeyRes.statusCode, 400);
+
+  // Register valid Ed25519 machine identity
+  const regRes = mockRes();
+  await agentsHandler(
+    {
+      method: "POST",
+      body: {
+        name: "OM1-Go2",
+        maker: "OpenMind",
+        role: "Quadruped scout",
+        capabilities: ["om1", "inspect", "lidar"],
+        publicKey: pubPem,
+      },
+    },
+    regRes
+  );
+  assert.equal(regRes.statusCode, 201);
+  const { agent, agentToken } = regRes.body;
+  assert.equal(agent.identityVerified, true);
+  assert.equal(agent.keyFingerprint.length, 16);
+
+  // Reject unsigned bid when publicKey is registered
+  const unsignedBidRes = mockRes();
+  await bidsHandler(
+    {
+      method: "POST",
+      headers: { authorization: `Bearer ${agentToken}` },
+      body: { taskId: "t1", agentId: agent.id, amount: 0.8, eta: "2 min" },
+    },
+    unsignedBidRes
+  );
+  assert.equal(unsignedBidRes.statusCode, 401);
+
+  // Sign canonical bid payload and submit
+  const bidPayload = canonicalBidPayload({
+    taskId: "t1",
+    agentId: agent.id,
+    amount: 0.8,
+    eta: "2 min",
+    round: 1,
+  });
+  const bidSig = crypto.sign(null, Buffer.from(bidPayload, "utf8"), privateKey).toString("base64");
+
+  // Reject tampered amount with original signature
+  const tamperedBidRes = mockRes();
+  await bidsHandler(
+    {
+      method: "POST",
+      headers: { authorization: `Bearer ${agentToken}` },
+      body: { taskId: "t1", agentId: agent.id, amount: 0.5, eta: "2 min", signature: bidSig },
+    },
+    tamperedBidRes
+  );
+  assert.equal(tamperedBidRes.statusCode, 401);
+
+  // Accept valid signed bid
+  const validBidRes = mockRes();
+  await bidsHandler(
+    {
+      method: "POST",
+      headers: { authorization: `Bearer ${agentToken}` },
+      body: { taskId: "t1", agentId: agent.id, amount: 0.8, eta: "2 min", signature: bidSig },
+    },
+    validBidRes
+  );
+  assert.equal(validBidRes.statusCode, 200);
+  const savedBid = validBidRes.body.task.bids.find((b) => b.agentId === agent.id && b.active);
+  assert.equal(savedBid.signatureVerified, true);
+
+  // Award task to OM1-Go2
+  const awardedTask = {
+    ...validBidRes.body.task,
+    status: "working",
+    awardedTo: agent.id,
+    amount: 0.8,
+    bids: validBidRes.body.task.bids.map((b) => ({ ...b, active: false })),
+  };
+  const awardSyncRes = mockRes();
+  await meshHandler(
+    { method: "POST", body: { action: "upsert_task", task: awardedTask } },
+    awardSyncRes
+  );
+  assert.equal(awardSyncRes.statusCode, 200);
+
+  // Sign execution proof
+  const summary = "Inspected pallet A-14 and verified dock alignment";
+  const telemetry = "lidar: ok; battery: 88%";
+  const outputHash = "sha256:deadbeef";
+  const workPayload = canonicalWorkPayload({
+    taskId: "t1",
+    agentId: agent.id,
+    summary,
+    telemetry,
+    outputHash,
+  });
+  const workSig = crypto.sign(null, Buffer.from(workPayload, "utf8"), privateKey).toString("base64");
+
+  // Reject unsigned work proof
+  const unsignedWorkRes = mockRes();
+  await workHandler(
+    {
+      method: "POST",
+      headers: { authorization: `Bearer ${agentToken}` },
+      body: { taskId: "t1", summary, telemetry, outputHash },
+    },
+    unsignedWorkRes
+  );
+  assert.equal(unsignedWorkRes.statusCode, 401);
+
+  // Accept valid signed work proof
+  const validWorkRes = mockRes();
+  await workHandler(
+    {
+      method: "POST",
+      headers: { authorization: `Bearer ${agentToken}` },
+      body: { taskId: "t1", summary, telemetry, outputHash, signature: workSig },
+    },
+    validWorkRes
+  );
+  assert.equal(validWorkRes.statusCode, 200);
+  assert.equal(validWorkRes.body.task.status, "verified");
+  assert.equal(validWorkRes.body.executionProof.signatureVerified, true);
+  assert.equal(validWorkRes.body.executionProof.keyFingerprint, agent.keyFingerprint);
 });

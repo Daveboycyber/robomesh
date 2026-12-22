@@ -1,9 +1,11 @@
 import crypto from "node:crypto";
 import {
+  canonicalWorkPayload,
   computeProofDigest,
   extractAgentToken,
   getSharedMesh,
   saveSharedMesh,
+  verifyEd25519Signature,
   verifySecret,
 } from "./_lib/meshStore.mjs";
 import { cleanId, publicError } from "./_lib/payments.mjs";
@@ -33,7 +35,9 @@ export default async function handler(req, res) {
 
     const worker = mesh.agents.find((a) => a.id === task.awardedTo);
     const token = extractAgentToken(req, body);
+    const signature = typeof body.signature === "string" ? body.signature.trim() : "";
     let source = "operator";
+    let signatureVerified = false;
 
     if (token) {
       const expectedHash = await getRecord("agent_token", task.awardedTo);
@@ -48,6 +52,25 @@ export default async function handler(req, res) {
         error: "External worker requires agentToken to submit execution proof.",
       });
       return;
+    }
+
+    if ((source === "external" && worker?.publicKey) || signature) {
+      if (!worker?.publicKey) {
+        res.status(401).json({ ok: false, error: "Awarded worker has no registered Ed25519 publicKey." });
+        return;
+      }
+      const payload = canonicalWorkPayload({
+        taskId,
+        agentId: task.awardedTo,
+        summary,
+        telemetry,
+        outputHash,
+      });
+      if (!signature || !verifyEd25519Signature(worker.publicKey, payload, signature)) {
+        res.status(401).json({ ok: false, error: "Invalid or missing Ed25519 execution proof signature." });
+        return;
+      }
+      signatureVerified = true;
     }
 
     const verifiedAt = Date.now();
@@ -68,6 +91,13 @@ export default async function handler(req, res) {
       proofDigest,
       verifiedAt,
       source,
+      ...(signatureVerified
+        ? {
+            signature,
+            signatureVerified: true,
+            ...(worker?.keyFingerprint ? { keyFingerprint: worker.keyFingerprint } : {}),
+          }
+        : {}),
     };
 
     const updatedTask = {
@@ -80,7 +110,7 @@ export default async function handler(req, res) {
           id: `h_${crypto.randomBytes(3).toString("hex")}`,
           at: verifiedAt,
           type: "attest",
-          message: `Execution verified (${proofDigest.slice(0, 10)}…): ${summary}`,
+          message: `Execution verified (${proofDigest.slice(0, 10)}…${signatureVerified ? ", Ed25519 signed" : ""}): ${summary}`,
           round: task.round,
         },
       ],

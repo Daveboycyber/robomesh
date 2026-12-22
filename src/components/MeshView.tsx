@@ -172,6 +172,14 @@ export function MeshView({ agents, tasks = [], selectedId, onSelect }: MeshViewP
             <div>
               <strong style={{ fontSize: 13 }}>{selected.name}</strong>
               {selected.source === "external" && <span className="live-tag">LIVE API</span>}
+              {selected.identityVerified && (
+                <span
+                  className="id-tag"
+                  title={selected.keyFingerprint ? `Ed25519 ${selected.keyFingerprint}` : "Ed25519 verified"}
+                >
+                  ID ✓
+                </span>
+              )}
               <span className="mono" style={{ marginLeft: 8 }}>
                 {selected.maker} · {selected.role}
                 {selected.reputation != null ? ` · ★ ${selected.reputation.toFixed(1)}` : ""}
