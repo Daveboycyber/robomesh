@@ -71,7 +71,10 @@ before(async () => {
     }
     let raw = "";
     for await (const chunk of req) raw += chunk;
-    const { id, method, params } = JSON.parse(raw);
+    let parsed;
+    try { parsed = raw ? JSON.parse(raw) : null; } catch { return send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "bad json" } }); }
+    if (!parsed) return send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "empty" } });
+    const { id, method, params } = parsed;
     calls.push({ method, version: req.headers["a2a-version"] ?? null, params });
     const v1 = version === "1.0";
     const data = (params?.message?.parts ?? []).find((p) => p.data !== undefined)?.data ?? {};
