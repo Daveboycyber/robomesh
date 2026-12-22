@@ -2,7 +2,7 @@
  * The mesh everyone shares, on the RoboMesh server. This browser still runs its own tasks; it
  * posts them here so agents anywhere can bid, and brings their answers back.
  */
-import type { Agent, AgentRecord, Bid, Proof, Task } from "@/types";
+import type { Agent, AgentRecord, Bid, LedgerEntry, Proof, Task } from "@/types";
 import { openMeshPoint, reopen, says } from "./mesh";
 import { request } from "./settle";
 import type { Demo } from "./storage";
@@ -26,7 +26,7 @@ export interface SharedTask {
   failure?: { agentId: string; name: string; reason: string; at: number } | null;
   split?: { fee: number; owner: number; refund: number; feeBps: number; physical?: number; compute?: number } | null;
 }
-export type Snapshot = { agents: SharedAgent[]; tasks: SharedTask[] };
+export type Snapshot = { agents: SharedAgent[]; tasks: SharedTask[]; ledger?: LedgerEntry[] };
 export type Action =
   | { action: "ask"; limit?: number; fresh?: boolean }
   | { action: "award"; agentId: string | null; name: string; amount: number }
@@ -66,8 +66,17 @@ export function absorb(demo: Demo, news: Snapshot): Demo {
     const s = t.shared && news.tasks.find((n) => n.id === t.shared!.id);
     return s ? absorbTask(t, s, agents) : t;
   });
-  const same = agents.length === demo.agents.length && agents.every((a, i) => a === demo.agents[i]) && tasks.every((t, i) => t === demo.tasks[i]);
-  return same ? demo : { ...demo, agents, tasks };
+  const ledger = mergeLedger(demo.ledger, news.ledger);
+  const same = agents.length === demo.agents.length && agents.every((a, i) => a === demo.agents[i]) && tasks.every((t, i) => t === demo.tasks[i]) && ledger === demo.ledger;
+  return same ? demo : { ...demo, agents, tasks, ledger };
+}
+
+/** Shared-mesh settlements join the local ledger. Same id is never added twice. */
+function mergeLedger(current: LedgerEntry[], incoming: LedgerEntry[] | undefined): LedgerEntry[] {
+  if (!incoming?.length) return current;
+  const known = new Set(current.map((l) => l.id));
+  const fresh = incoming.filter((l) => l?.id && !known.has(l.id));
+  return fresh.length ? [...fresh, ...current] : current;
 }
 
 function recordOf(a: SharedAgent): AgentRecord | undefined {

@@ -87,6 +87,7 @@
 .ledger li:last-child { border: 0; padding-bottom: 0; }
 .ledger time { display: block; color: var(--steel); font-size: 14px; }
 .ledger strong { color: var(--orange); white-space: nowrap; }
+.ledger small { margin-top: 4px; }
 
 .tabs { display: none; }
 

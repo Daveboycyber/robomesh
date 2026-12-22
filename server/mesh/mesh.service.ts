@@ -5,7 +5,7 @@ import { ApiError } from "../common/api-error.js";
 import { Store } from "../store/store.js";
 import { agentIdFor, awardLines, checkSignature, MAX_SKEW_MS, MeshKey } from "./identity.js";
 import type { ActionInput, AgentInput, AnswerInput, BidInput, FailInput, TaskInput, WorkInput } from "./mesh.schemas.js";
-import type { Payout, Proof, SharedAgent, SharedTask, Signed, Split, TaskStatus } from "./mesh.types.js";
+import type { MeshLedgerEntry, Payout, Proof, SharedAgent, SharedTask, Signed, Split, TaskStatus } from "./mesh.types.js";
 import { bidValue, newProfile, reputationOf, type Profile, type Stats } from "./reputation.js";
 import { matches, newId, newKey, sha256 } from "./secrets.js";
 
@@ -87,8 +87,9 @@ export class MeshService {
   constructor(@Inject(Store) private readonly store: Store) {}
 
   async list() {
-    const [agents, tasks] = await Promise.all([
+    const [agents, tasks, ledger] = await Promise.all([
       this.store.newest<SharedAgent>("agent", 100), this.store.newest<SharedTask>("task", 100),
+      this.store.newest<MeshLedgerEntry>("ledger", 50),
     ]);
     const now = Date.now();
     const swept = await this.sweep(tasks);
@@ -96,6 +97,7 @@ export class MeshService {
     const profiles = await this.profiles(listed.map((a) => a.id));
     const scores = new Map(listed.map((a) => [a.id, reputationOf(profiles.get(a.id)?.stats ?? newProfile(a.id, null).stats).score]));
     return {
+      ledger,
       agents: listed.map((a) => publicAgent(a, profiles.get(a.id) ?? null)),
       tasks: swept.filter((t) => now - t.updated < DAY * 1000).map((t) => {
         const bids = t.bids
@@ -439,6 +441,7 @@ export class MeshService {
     let first = false;
     if (owner.amount > 0) first = await this.store.addOnce("payout", owner.id, owner, KEEP_PROFILE);
     if (refund.amount > 0) first = (await this.store.addOnce("payout", refund.id, refund, KEEP_PROFILE)) || first;
+    await this.store.addOnce("ledger", `le_${t.id}`, ledgerEntry(t, now), KEEP_MONEY);
     if (first) {
       await this.bump(t.award?.agentId, (s) => {
         if (owner.amount > 0) { s.settled++; s.earned += owner.amount; }
@@ -457,6 +460,24 @@ export class MeshService {
 /** Work reported done. If the money is already held, the dispute window starts now. */
 function verified(t: SharedTask, proof: Proof): SharedTask {
   return { ...t, status: "verified", proof, releaseAt: t.escrow ? Date.now() + disputeWindowMs() : null };
+}
+
+
+function ledgerEntry(t: SharedTask, at: number): MeshLedgerEntry {
+  const name = t.award?.name || "Agent";
+  const split = t.split!;
+  return {
+    id: `le_${t.id}`,
+    text: t.status === "refunded" ? `${name} refunded “${t.title}”` : `${name} settled “${t.title}”`,
+    pi: t.escrow!.amount, at, taskId: t.id,
+    ...(t.escrow!.txid ? { txid: t.escrow!.txid } : {}),
+    splits: [
+      { role: "physical", label: name, pi: split.physical },
+      { role: "compute", label: "Pi Node compute", pi: split.compute },
+      ...(split.fee > 0 ? [{ role: "fee" as const, label: "RoboMesh", pi: split.fee }] : []),
+      ...(split.refund > 0 ? [{ role: "refund" as const, label: "Operator", pi: split.refund }] : []),
+    ],
+  };
 }
 
 function closed(t: SharedTask, refund: number, by: "agent" | "admin" | "operator" | "timeout" | "failed"): SharedTask {

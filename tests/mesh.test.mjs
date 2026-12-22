@@ -109,3 +109,12 @@ test("work is confirmed before it is settled, and can be sent back", () => {
   assert.equal(back.status, "open");
   assert.equal(back.proof, undefined);
 });
+
+test("a shared-mesh settlement joins the local ledger once", () => {
+  const agents = [{ id: "s", name: "Sam", maker: "m", role: "r", capabilities: ["lift"], online: true }];
+  const entry = { id: "le_ts_1", text: "Sam settled “Inspect”", pi: 2, at: 1, taskId: "ts_1", splits: [{ role: "physical", label: "Sam", pi: 1.55 }] };
+  const demo = { agents, tasks: [], ledger: [{ id: "local", text: "seed", pi: 0.1, at: 0 }] };
+  const once = absorb(demo, { agents: [], tasks: [], ledger: [entry] });
+  assert.equal(once.ledger[0].id, "le_ts_1");
+  assert.equal(absorb(once, { agents: [], tasks: [], ledger: [entry] }), once);
+});
