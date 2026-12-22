@@ -441,13 +441,22 @@ export class MeshService {
     let first = false;
     if (owner.amount > 0) first = await this.store.addOnce("payout", owner.id, owner, KEEP_PROFILE);
     if (refund.amount > 0) first = (await this.store.addOnce("payout", refund.id, refund, KEEP_PROFILE)) || first;
-    await this.store.addOnce("ledger", `le_${t.id}`, ledgerEntry(t, now), KEEP_MONEY);
+    await this.store.addOnce("ledger", `le_${t.id}`, ledgerEntry(t, now, await this.computeNode(t.award?.agentId ?? null)), KEEP_MONEY);
     if (first) {
       await this.bump(t.award?.agentId, (s) => {
         if (owner.amount > 0) { s.settled++; s.earned += owner.amount; }
         if (refund.amount > 0) s.refunded++;
       });
     }
+  }
+
+
+  /** The compute recipient: the most recently seen agent with capability "compute", other than the robot. */
+  private async computeNode(excludeId: string | null): Promise<SharedAgent | null> {
+    const agents = await this.store.newest<SharedAgent>("agent", 100);
+    const nodes = agents.filter((a) => a.id !== excludeId && a.capabilities.some((c) => c.toLowerCase() === "compute"));
+    nodes.sort((a, b) => b.seen - a.seen);
+    return nodes[0] ?? null;
   }
 
   private async changeTask(id: string, change: (t: SharedTask) => SharedTask) {
@@ -463,7 +472,7 @@ function verified(t: SharedTask, proof: Proof): SharedTask {
 }
 
 
-function ledgerEntry(t: SharedTask, at: number): MeshLedgerEntry {
+function ledgerEntry(t: SharedTask, at: number, node: SharedAgent | null): MeshLedgerEntry {
   const name = t.award?.name || "Agent";
   const split = t.split!;
   return {
@@ -472,8 +481,8 @@ function ledgerEntry(t: SharedTask, at: number): MeshLedgerEntry {
     pi: t.escrow!.amount, at, taskId: t.id,
     ...(t.escrow!.txid ? { txid: t.escrow!.txid } : {}),
     splits: [
-      { role: "physical", label: name, pi: split.physical },
-      { role: "compute", label: "Pi Node compute", pi: split.compute },
+      { role: "physical", label: name, pi: split.physical, ...(t.award?.agentId ? { agentId: t.award.agentId } : {}) },
+      { role: "compute", label: node?.name ?? "Pi Node compute", pi: split.compute, ...(node ? { agentId: node.id } : {}) },
       ...(split.fee > 0 ? [{ role: "fee" as const, label: "RoboMesh", pi: split.fee }] : []),
       ...(split.refund > 0 ? [{ role: "refund" as const, label: "Operator", pi: split.refund }] : []),
     ],

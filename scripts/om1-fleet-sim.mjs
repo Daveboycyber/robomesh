@@ -2,7 +2,7 @@
 /**
  * Autonomous OM1-style fleet simulator for RoboMesh.
  *
- * Registers three simulated robots with Ed25519 identities on the live NestJS
+ * Registers simulated robots and a compute node with Ed25519 identities on the live NestJS
  * mesh, bids on open tasks they can do, and reports the work they win.
  * Signing matches the connectors: every call carries RoboMesh-Signature.
  *
@@ -46,6 +46,15 @@ const FLEET = [
     eta: "5 min",
     telemetry: () => "rfid: confirmed; payload-seal: intact; battery: 91%",
   },
+  {
+    name: "OM1-Compute",
+    maker: "RoboMesh",
+    role: "Compute node",
+    capabilities: ["compute"],
+    priceFactor: 0,
+    eta: "always",
+    telemetry: () => "node: ready",
+  },
 ];
 
 function parseArgs(argv) {
@@ -87,7 +96,7 @@ async function main() {
     keyFile: join(dir, `${bot.name.toLowerCase()}.agent.key`),
     everyMs: opts.pollMs,
     signal,
-    price: async (task) => (fits(bot, task) ? +(task.offer * bot.priceFactor).toFixed(2) : null),
+    price: async (task) => (bot.capabilities.includes("compute") || !fits(bot, task) ? null : +(task.offer * bot.priceFactor).toFixed(2)),
     work: async (task) => ({
       summary: `${bot.name} completed "${task.title}"`,
       telemetry: bot.telemetry(),
