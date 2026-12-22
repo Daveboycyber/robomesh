@@ -364,3 +364,20 @@ test("secrets stay on the server", async () => {
   const ready = await call("GET", "readiness");
   assert.equal(ready.payouts.wallet, wallet.publicKey());
 });
+
+test("a compute agent on the mesh is named as the compute recipient", async () => {
+  const node = await call("POST", "agents", { name: "Pi-Node-1", maker: "RoboMesh", role: "Compute node", capabilities: ["compute"] });
+  assert.equal(node.status, 201);
+  const robot = keyAgent();
+  const joined = await robot.join();
+  robot.id = joined.agent.id;
+  const job = await paidJob(robot);
+  const { task } = await job.act({ action: "release" });
+  const entry = (await call("GET", "mesh")).ledger.find((l) => l.taskId === task.id);
+  const physical = entry.splits.find((s) => s.role === "physical");
+  const compute = entry.splits.find((s) => s.role === "compute");
+  assert.equal(physical.agentId, robot.id);
+  assert.equal(compute.agentId, node.agent.id);
+  assert.equal(compute.label, "Pi-Node-1");
+});
+

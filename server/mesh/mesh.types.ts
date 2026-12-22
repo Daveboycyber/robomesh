@@ -71,7 +71,7 @@ export interface MeshLedgerEntry {
   at: number;
   taskId: string;
   txid?: string;
-  splits: { role: "physical" | "compute" | "fee" | "refund"; label: string; pi: number }[];
+  splits: { role: "physical" | "compute" | "fee" | "refund"; label: string; pi: number; agentId?: string }[];
 }
 
 export type PayoutState = "queued" | "waiting-owner" | "sending" | "sent" | "failed" | "kept";

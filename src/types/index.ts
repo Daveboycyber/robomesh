@@ -123,6 +123,8 @@ export interface LedgerSplit {
   role: "physical" | "compute" | "fee" | "refund";
   label: string;
   pi: number;
+  /** The agent this share belongs to, when one is on the mesh */
+  agentId?: string;
 }
 export interface LedgerEntry {
   id: string;
