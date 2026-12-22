@@ -5,11 +5,15 @@ const PI_API = "https://api.minepi.com/v2";
 const TIMEOUT_MS = 8000;
 
 export interface PiPayment {
+  identifier?: string;
   user_uid?: string;
+  from_address?: string;
+  to_address?: string;
+  network?: string;
   amount?: number;
   memo?: string;
   direction?: string;
-  metadata?: { intentId?: unknown; issuedAt?: unknown; proof?: unknown; taskId?: unknown } | null;
+  metadata?: { intentId?: unknown; issuedAt?: unknown; proof?: unknown; taskId?: unknown; payoutId?: unknown } | null;
   status?: {
     developer_approved?: boolean;
     developer_completed?: boolean;
@@ -39,9 +43,13 @@ export class PiClient {
 
   /** Who a Pi access token belongs to, according to Pi. */
   async me(accessToken: string): Promise<string> {
-    let me: { uid?: unknown } | null;
+    return (await this.user(accessToken)).uid;
+  }
+
+  async user(accessToken: string): Promise<{ uid: string; username: string }> {
+    let me: { uid?: unknown; username?: unknown } | null;
     try {
-      me = (await this.send("/me", `Bearer ${accessToken}`)) as { uid?: unknown } | null;
+      me = (await this.send("/me", `Bearer ${accessToken}`)) as { uid?: unknown; username?: unknown } | null;
     } catch (error) {
       if (error instanceof ApiError && error.code === "rejected") {
         throw new ApiError("Your Pi sign-in has expired. Sign in again.", "signin");
@@ -49,7 +57,18 @@ export class PiClient {
       throw error;
     }
     if (typeof me?.uid !== "string" || !me.uid) throw new ApiError("Sign in with Pi first.", "signin");
-    return me.uid;
+    return { uid: me.uid, username: typeof me.username === "string" ? me.username.slice(0, 40) : "" };
+  }
+
+  /** App to user: ask Pi to open a payment from the app wallet to this user. */
+  async createPayout(payment: { amount: number; memo: string; metadata: object; uid: string }): Promise<PiPayment> {
+    return (await this.send("/payments", `Key ${this.requireKey()}`, "POST", { payment })) as PiPayment;
+  }
+
+  /** App-to-user payments Pi still has open, for picking one up after a crash. */
+  async openPayouts(): Promise<PiPayment[]> {
+    const data = (await this.send("/payments/incomplete_server_payments", `Key ${this.requireKey()}`)) as { incomplete_server_payments?: PiPayment[] } | null;
+    return data?.incomplete_server_payments ?? [];
   }
 
   async payment(id: string): Promise<PiPayment | null> {

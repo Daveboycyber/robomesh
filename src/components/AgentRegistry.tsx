@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { Agent } from "@/types";
 import { MachineIcon } from "@/brand/Machines";
 import { AddAgent, type NewAgent } from "./AddAgent";
+import { Badges } from "./Badges";
 
 const SUGGESTED_CAPS = [
   "lift",
@@ -102,7 +103,12 @@ export function AgentRegistry({
                 </span>
                 <span className="agent-side">
                   <span className={`state ${a.status}`}>{a.status}</span>
-                  {a.reputation != null ? <span>{a.reputation.toFixed(1)} / 5</span> : null}
+                  {a.record ? (
+                    <span title={`${a.record.jobs} paid ${a.record.jobs === 1 ? "job" : "jobs"} on the shared mesh`}>
+                      {a.record.score == null ? "New" : `${a.record.score} / 100`}
+                    </span>
+                  ) : a.reputation != null ? <span>{a.reputation.toFixed(1)} / 5</span> : null}
+                  {a.record ? <Badges record={a.record} /> : null}
                 </span>
               </button>
             </li>

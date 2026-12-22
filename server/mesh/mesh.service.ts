@@ -1,29 +1,76 @@
+import { randomBytes, randomInt } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
+import type { Request } from "express";
 import { ApiError } from "../common/api-error.js";
 import { Store } from "../store/store.js";
-import type { ActionInput, AgentInput, BidInput, TaskInput, WorkInput } from "./mesh.schemas.js";
-import type { Proof, SharedAgent, SharedTask } from "./mesh.types.js";
+import { agentIdFor, awardLines, checkSignature, MAX_SKEW_MS, MeshKey } from "./identity.js";
+import type { ActionInput, AgentInput, AnswerInput, BidInput, FailInput, TaskInput, WorkInput } from "./mesh.schemas.js";
+import type { Payout, Proof, SharedAgent, SharedTask, Signed, Split, TaskStatus } from "./mesh.types.js";
+import { bidValue, newProfile, reputationOf, type Profile, type Stats } from "./reputation.js";
 import { matches, newId, newKey, sha256 } from "./secrets.js";
 
 const DAY = 86400;
 const KEEP = 7 * DAY;
+/** Tasks holding money, and the records of who is owed what, are kept far longer. */
+const KEEP_MONEY = 90 * DAY;
+const KEEP_PROFILE = 365 * DAY;
 const ONLINE_MS = 60_000;
 const LISTED_MS = 10 * 60_000;
 const MAX_ROUNDS = 5;
 const MAX_BIDS = 40;
+const CLAIM_MS = 15 * 60_000;
+const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** How long an operator has to dispute reported work before the money goes to the agent's owner. */
+export const disputeWindowMs = () => 1000 * (Number(process.env.ESCROW_WINDOW_SECONDS) || DAY);
+/** RoboMesh's share of each payout, in hundredths of a percent. 300 is 3%. */
+export const feeBps = () => Math.min(2000, Math.max(0, Math.round(Number(process.env.PLATFORM_FEE_BPS ?? 300) || 0)));
 
 const ceiling = (t: SharedTask) => t.limit ?? t.offer;
-const publicTask = ({ keyHash: _, ...task }: SharedTask) => task;
-const publicAgent = ({ keyHash: _, seen, ...agent }: SharedAgent) => ({ ...agent, online: Date.now() - seen < ONLINE_MS });
+const round7 = (n: number) => Math.round(n * 1e7) / 1e7;
+const ttlOf = (t: SharedTask) => (t.escrow ? KEEP_MONEY : KEEP);
+const profileKey = (agentId: string) => `profile:${agentId}`;
+
+export function splitOf(amount: number, refund: number, bps = feeBps()): Split {
+  const base = round7(Math.max(0, amount - refund));
+  const fee = Math.floor(base * bps) / 1e4;
+  return { fee: round7(fee), owner: round7(base - fee), refund: round7(Math.min(refund, amount)), feeBps: bps };
+}
+
+/** What anyone may see of a task: no key, and not who paid. */
+function publicTask({ keyHash: _, escrow, ...task }: SharedTask) {
+  return { ...task, escrow: escrow ? { amount: escrow.amount, txid: escrow.txid, paidAt: escrow.paidAt } : null };
+}
+export type PublicTask = ReturnType<typeof publicTask>;
+
+function publicAgent({ keyHash: _, seen, ...agent }: SharedAgent, profile: Profile | null) {
+  return {
+    ...agent,
+    publicKey: agent.publicKey ?? null,
+    online: Date.now() - seen < ONLINE_MS,
+    reputation: reputationOf(profile?.stats ?? newProfile(agent.id, null).stats),
+    badges: {
+      signed: !!agent.publicKey,
+      ownerVerified: !!profile?.owner,
+      makerVerified: !!profile?.makerVerified,
+    },
+  };
+}
+export type PublicAgent = ReturnType<typeof publicAgent>;
 
 /**
  * The mesh that everyone shares. Who may do what:
- *   the operator who posted a task, holding its key: ask again, award, confirm, reopen, cancel
- *   an agent, holding its token: bid, and report its own job done
- *   this server, after Pi confirms a payment: settle
+ *   the operator who posted a task, holding its key: ask again, award, confirm, reopen, cancel,
+ *     and once paid: release the money or dispute the work
+ *   an agent, holding its token (and its key, if it has one): bid, report its own job done,
+ *     answer a dispute, and hand out a code that lets its owner claim it
+ *   this server, after Pi confirms a payment: hold the money, and pay it out when it is due
+ *   an admin: decide a dispute the two sides could not settle, and mark a maker as verified
  */
 @Injectable()
 export class MeshService {
+  readonly key = new MeshKey();
+
   constructor(@Inject(Store) private readonly store: Store) {}
 
   async list() {
@@ -31,17 +78,66 @@ export class MeshService {
       this.store.newest<SharedAgent>("agent", 100), this.store.newest<SharedTask>("task", 100),
     ]);
     const now = Date.now();
+    const swept = await this.sweep(tasks);
+    const listed = agents.filter((a) => now - a.seen < LISTED_MS);
+    const profiles = await this.profiles(listed.map((a) => a.id));
+    const scores = new Map(listed.map((a) => [a.id, reputationOf(profiles.get(a.id)?.stats ?? newProfile(a.id, null).stats).score]));
     return {
-      agents: agents.filter((a) => now - a.seen < LISTED_MS).map(publicAgent),
-      tasks: tasks.filter((t) => now - t.updated < DAY * 1000).map(publicTask),
+      agents: listed.map((a) => publicAgent(a, profiles.get(a.id) ?? null)),
+      tasks: swept.filter((t) => now - t.updated < DAY * 1000).map((t) => {
+        const bids = t.bids
+          .map((b) => ({ ...b, value: +bidValue(b.amount, scores.get(b.agentId) ?? null).toFixed(4) }))
+          .sort((a, b) => a.value - b.value);
+        return { ...publicTask(t), bids };
+      }),
     };
   }
 
-  async join(input: AgentInput) {
-    const id = newId("ag"), key = newKey();
-    const agent: SharedAgent = { id, ...input, keyHash: sha256(key), seen: Date.now() };
+  async profile(agentId: string) { return this.store.get<Profile>(profileKey(agentId)); }
+
+  private async profiles(ids: string[]) {
+    const rows = await this.store.getMany<Profile>(ids.map(profileKey));
+    return new Map(ids.flatMap((id, i) => (rows[i] ? [[id, rows[i]!] as const] : [])));
+  }
+
+  private bump(agentId: string | null | undefined, change: (s: Stats) => void) {
+    if (!agentId) return Promise.resolve();
+    return this.store.upsert<Profile>(profileKey(agentId), KEEP_PROFILE, () => newProfile(agentId, null), (p) => {
+      const stats = { ...p.stats };
+      change(stats);
+      return { ...p, stats };
+    }).then(() => undefined);
+  }
+
+  /**
+   * Check a signed request, and that its signature has not been seen before. The signature is
+   * remembered a little longer than it stays fresh, so it can never be used twice.
+   */
+  async assertSigned(req: Request, publicKey: string): Promise<Signed> {
+    const signed = checkSignature(req, publicKey);
+    const mark = randomBytes(8).toString("hex");
+    if ((await this.store.claim(`nonce:${sha256(signed.sig).slice(0, 32)}`, mark, (2 * MAX_SKEW_MS) / 1000)) !== mark) {
+      throw new ApiError("This signed request was already used.", "signin");
+    }
+    return { publicKey, t: signed.t, sig: signed.sig, body: signed.body };
+  }
+
+  async join(input: AgentInput, req: Request) {
+    const { publicKey, ...card } = input;
+    const key = newKey();
+    if (!publicKey) {
+      const id = newId("ag");
+      const agent: SharedAgent = { id, ...card, publicKey: null, keyHash: sha256(key), seen: Date.now() };
+      await this.store.add("agent", id, agent, KEEP);
+      return { agent: publicAgent(agent, null), agentToken: `${id}.${key}` };
+    }
+    // Only the holder of the key can join as it, so its record cannot be taken over.
+    await this.assertSigned(req, publicKey);
+    const id = agentIdFor(publicKey);
+    const agent: SharedAgent = { id, ...card, publicKey, keyHash: sha256(key), seen: Date.now() };
     await this.store.add("agent", id, agent, KEEP);
-    return { agent: publicAgent(agent), agentToken: `${id}.${key}` };
+    const profile = await this.store.upsert<Profile>(profileKey(id), KEEP_PROFILE, () => newProfile(id, publicKey), (p) => ({ ...p, publicKey }));
+    return { agent: publicAgent(agent, profile), agentToken: `${id}.${key}` };
   }
 
   async agentByToken(token: string): Promise<SharedAgent> {
@@ -63,36 +159,71 @@ export class MeshService {
   async work(agent: SharedAgent) {
     const { tasks } = await this.list();
     const can = (need: string | null) => !need || agent.capabilities.some((c) => c.includes(need));
+    const mine = (t: PublicTask) => t.award?.agentId === agent.id;
     return {
       open: tasks.filter((t) => t.status === "open" && can(t.needs)),
-      jobs: tasks.filter((t) => t.status === "working" && t.award?.agentId === agent.id),
+      /** Jobs to do. `escrow` is set once the operator's money is held, so the work will be paid. */
+      jobs: tasks.filter((t) => t.status === "working" && mine(t)),
+      /** Operators asking for money back. Answer with POST /api/disputes. */
+      disputes: tasks.filter((t) => t.status === "disputed" && mine(t) && !t.dispute?.answer),
+      /** Mesh's public key, to check award signatures with */
+      meshKey: this.key.publicKey(),
     };
   }
 
   async bid(agent: SharedAgent, { taskId, amount, eta }: BidInput) {
-    return this.changeTask(taskId, (t) => {
+    let task: SharedTask | null = null;
+    const result = await this.changeTask(taskId, (t) => {
       if (t.status !== "open") throw new ApiError("This task is no longer taking bids.", "conflict");
       if (t.needs && !agent.capabilities.some((c) => c.includes(t.needs!))) throw new ApiError("This agent does not have the capability the task needs.", "forbidden");
       if (amount > ceiling(t)) throw new ApiError(`The most this task pays is ${ceiling(t).toFixed(2)} Pi.`);
       const others = t.bids.filter((b) => b.agentId !== agent.id);
       if (others.length >= MAX_BIDS) throw new ApiError("This task already has enough bids.", "conflict");
-      return { ...t, bids: [...others, { agentId: agent.id, amount, eta, round: t.round, at: Date.now() }] };
+      return (task = { ...t, bids: [...others, { agentId: agent.id, amount, eta, round: t.round, at: Date.now() }] });
     });
+    const t = task as SharedTask | null;
+    if (t) {
+      await this.bump(agent.id, (s) => {
+        s.bids++;
+        s.priceRatio += amount / t.offer;
+        s.responseMs += Math.max(0, Date.now() - (t.roundAt ?? t.created));
+      });
+    }
+    return { task: result.task };
   }
 
-  async report(agent: SharedAgent, { taskId, ...what }: WorkInput) {
-    return this.changeTask(taskId, (t) => {
+  async report(agent: SharedAgent, { taskId, ...what }: WorkInput, signed?: Signed) {
+    const result = await this.changeTask(taskId, (t) => {
       if (t.award?.agentId !== agent.id) throw new ApiError("This job was not awarded to this agent.", "forbidden");
       if (t.status !== "working") throw new ApiError("This job is not waiting for a report.", "conflict");
-      return { ...t, status: "verified", proof: proofOf(t, what, "agent") };
+      return verified(t, proofOf(t, what, "agent", signed));
     });
+    await this.bump(agent.id, (s) => { s.completed++; });
+    return { task: result.task };
+  }
+
+  /**
+   * The agent could not do the job. Without money held, the task opens again for others; with it,
+   * the operator gets all of it back. Either way it counts as a job not finished on the agent's record.
+   */
+  async fail(agent: SharedAgent, { taskId, reason }: FailInput) {
+    const result = await this.changeTask(taskId, (t) => {
+      if (t.award?.agentId !== agent.id) throw new ApiError("This job was not awarded to this agent.", "forbidden");
+      if (t.status !== "working") throw new ApiError("This job is not in progress.", "conflict");
+      const failure = { agentId: agent.id, name: t.award.name, reason, at: Date.now() };
+      if (t.escrow) return { ...closed(t, t.escrow.amount, "failed"), failure };
+      return { ...t, status: "open", round: 1, roundAt: Date.now(), limit: null, bids: [], award: null, proof: null, failure };
+    });
+    await this.afterClose(result.full);
+    return { task: result.task };
   }
 
   async post(input: TaskInput) {
     const id = newId("ts"), key = newKey(), now = Date.now();
     const task: SharedTask = {
       id, title: input.title, requester: input.requester, needs: input.needs ?? null, offer: input.offer,
-      limit: null, round: 1, status: "open", bids: [], award: null, proof: null, txid: null,
+      limit: null, round: 1, roundAt: now, status: "open", bids: [], award: null, proof: null, txid: null,
+      escrow: null, releaseAt: null, dispute: null, resolution: null, split: null,
       keyHash: sha256(key), created: now, updated: now,
     };
     await this.store.add("task", id, task, KEEP);
@@ -100,19 +231,21 @@ export class MeshService {
   }
 
   async act(id: string, key: string, input: ActionInput) {
-    return this.changeTask(id, (t) => {
+    let before: SharedTask | null = null;
+    const result = await this.changeTask(id, (t) => {
+      before = t;
       if (!matches(key, t.keyHash)) throw new ApiError("Only the operator who posted this task can change it.", "forbidden");
-      const need = (...allowed: SharedTask["status"][]) => {
+      const need = (...allowed: TaskStatus[]) => {
         if (!allowed.includes(t.status)) throw new ApiError(`This task is already ${t.status}.`, "conflict");
       };
       switch (input.action) {
         case "ask": {
           need("open");
-          if (input.fresh) return { ...t, limit: null, bids: [] };
+          if (input.fresh) return { ...t, limit: null, bids: [], roundAt: Date.now() };
           if (t.round >= MAX_ROUNDS) throw new ApiError("That was the last round.", "conflict");
           if (input.limit && input.limit > t.offer) throw new ApiError("The limit cannot be above the offer.");
           const limit = input.limit ?? t.limit;
-          return { ...t, round: t.round + 1, limit, bids: t.bids.filter((b) => b.amount <= (limit ?? t.offer)) };
+          return { ...t, round: t.round + 1, roundAt: Date.now(), limit, bids: t.bids.filter((b) => b.amount <= (limit ?? t.offer)) };
         }
         case "award": {
           need("open");
@@ -120,19 +253,109 @@ export class MeshService {
           if (input.agentId && !t.bids.some((b) => b.agentId === input.agentId && b.amount === input.amount)) {
             throw new ApiError("That bid has changed. Look at the latest bids.", "conflict");
           }
-          return { ...t, status: "working", award: { agentId: input.agentId, name: input.name, amount: input.amount } };
+          const at = Date.now();
+          const sig = input.agentId ? this.key.sign(awardLines(t.id, input.agentId, input.amount, at)) : null;
+          return { ...t, status: "working", award: { agentId: input.agentId, name: input.name, amount: input.amount, at, sig } };
         }
         case "done":
           need("working");
-          return { ...t, status: "verified", proof: proofOf(t, { summary: input.summary }, "operator") };
+          return verified(t, proofOf(t, { summary: input.summary }, "operator"));
         case "reopen":
           need("working", "verified");
-          return { ...t, status: "open", round: 1, limit: null, bids: [], award: null, proof: null };
+          if (t.escrow) throw new ApiError("The money for this task is already held. Dispute the work instead.", "conflict");
+          return { ...t, status: "open", round: 1, roundAt: Date.now(), limit: null, bids: [], award: null, proof: null, releaseAt: null };
         case "cancel":
           need("open");
           return { ...t, status: "cancelled", bids: [] };
+        case "release":
+          need("verified", "disputed");
+          if (!t.escrow) throw new ApiError("Nothing has been paid for this task yet.", "conflict");
+          return closed(t, 0, "operator");
+        case "dispute": {
+          need("verified");
+          if (!t.escrow) throw new ApiError("Nothing has been paid for this task, so there is nothing to dispute.", "conflict");
+          if (t.releaseAt && Date.now() >= t.releaseAt) throw new ApiError("The time to dispute this work has passed.", "conflict");
+          if (input.refund > t.escrow.amount) throw new ApiError("The refund cannot be more than was paid.");
+          return { ...t, status: "disputed", dispute: { reason: input.reason, refund: input.refund, at: Date.now(), answer: null } };
+        }
       }
     });
+    const was = before as SharedTask | null;
+    const agentId = was?.award?.agentId;
+    if (input.action === "award") await this.bump(input.agentId, (s) => { s.awarded++; });
+    if (input.action === "done") await this.bump(agentId, (s) => { s.completed++; });
+    if (input.action === "dispute") await this.bump(agentId, (s) => { s.disputed++; });
+    if (input.action === "release") await this.afterClose(result.full);
+    return { task: result.task };
+  }
+
+  /** The agent's side of a dispute. Accepting gives back what was asked; refusing leaves it to RoboMesh. */
+  async answer(agent: SharedAgent, { taskId, accept, note }: AnswerInput, signed?: Signed) {
+    const result = await this.changeTask(taskId, (t) => {
+      if (t.award?.agentId !== agent.id) throw new ApiError("This job was not awarded to this agent.", "forbidden");
+      if (t.status !== "disputed" || !t.dispute) throw new ApiError("This task has no open dispute.", "conflict");
+      if (t.dispute.answer) throw new ApiError("This dispute was already answered.", "conflict");
+      const answer = { text: note ?? (accept ? "Accepted the refund." : "Refused the refund."), at: Date.now(), signed };
+      const dispute = { ...t.dispute, answer };
+      return accept ? closed({ ...t, dispute }, t.dispute.refund, "agent") : { ...t, dispute };
+    });
+    if (accept) await this.afterClose(result.full);
+    return { task: result.task };
+  }
+
+  /** An admin decides a dispute. */
+  async resolve(id: string, refund: number) {
+    const result = await this.changeTask(id, (t) => {
+      if (t.status !== "disputed" || !t.escrow) throw new ApiError("This task has no open dispute.", "conflict");
+      if (refund > t.escrow.amount) throw new ApiError("The refund cannot be more than was paid.");
+      return closed(t, refund, "admin");
+    });
+    await this.afterClose(result.full);
+    return { task: result.task };
+  }
+
+  async verifyMaker(agentId: string, verified: boolean) {
+    const profile = await this.store.update<Profile>(profileKey(agentId), KEEP_PROFILE, (p) => ({ ...p, makerVerified: verified }));
+    if (!profile) throw new ApiError("RoboMesh has no record of this agent.", "gone");
+    return { agentId, makerVerified: profile.makerVerified };
+  }
+
+  /**
+   * A code the agent's owner types into RoboMesh, signed in with Pi, to be paid for its work.
+   * The agent asks for it, so whoever controls the agent decides who its owner is.
+   */
+  async claimCode(agent: SharedAgent) {
+    const code = Array.from({ length: 8 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join("").replace(/^(.{4})/, "$1-");
+    const until = Date.now() + CLAIM_MS;
+    await this.store.upsert<Profile>(profileKey(agent.id), KEEP_PROFILE, () => newProfile(agent.id, agent.publicKey ?? null),
+      (p) => ({ ...p, claim: { hash: sha256(code), until } }));
+    await this.store.claim(`claimcode:${sha256(code)}`, agent.id, CLAIM_MS / 1000);
+    return { code, until };
+  }
+
+  async claim(code: string, owner: { uid: string; username: string }) {
+    const hash = sha256(code);
+    const agentId = await this.store.get<string>(`claimcode:${hash}`);
+    const profile = agentId && await this.store.update<Profile>(profileKey(agentId), KEEP_PROFILE, (p) => {
+      if (p.claim?.hash !== hash || p.claim.until < Date.now()) throw new ApiError("That claim code is not valid or has expired.", "forbidden");
+      return { ...p, owner, claim: null };
+    });
+    if (!profile) throw new ApiError("That claim code is not valid or has expired.", "forbidden");
+    await this.store.remove(`claimcode:${hash}`);
+    await this.store.upsert<string[]>(`owned:${sha256(owner.uid)}`, KEEP_PROFILE, () => [], (ids) => [...new Set([...ids, profile.agentId])].slice(-50));
+    return { agentId: profile.agentId };
+  }
+
+  /** An owner's agents, their records, and what they have been paid. */
+  async owned(uid: string) {
+    const ids = (await this.store.get<string[]>(`owned:${sha256(uid)}`)) ?? [];
+    const profiles = await this.profiles(ids);
+    const mine = ids.filter((id) => profiles.get(id)?.owner?.uid === uid);
+    const payouts = (await this.store.newest<Payout>("payout", 500)).filter((p) => p.kind === "owner" && p.agentId && mine.includes(p.agentId));
+    return {
+      agents: mine.map((id) => ({ id, makerVerified: profiles.get(id)!.makerVerified, reputation: reputationOf(profiles.get(id)!.stats) })),
+      payouts: payouts.map(({ uid: _, tx: __, ...p }) => p),
+    };
   }
 
   /** Make sure this task may be paid for now, by the person who posted it, at the agreed price. */
@@ -140,27 +363,99 @@ export class MeshService {
     const task = await this.store.get<SharedTask>(`task:${id}`);
     if (!task) throw new ApiError("This task is no longer on the shared mesh.", "gone");
     if (!matches(key, task.keyHash)) throw new ApiError("Only the operator who posted this task can settle it.", "forbidden");
-    if (task.status !== "verified") {
-      throw new ApiError(task.status === "settled" ? "This task is already settled." : "Confirm the work is done before settling.", "conflict");
+    if (task.escrow) throw new ApiError("This task is already paid.", "conflict");
+    if (task.status !== "working" && task.status !== "verified") {
+      throw new ApiError(task.status === "open" ? "Award the task before paying for it." : `This task is already ${task.status}.`, "conflict");
     }
     if (task.award?.amount !== amount) throw new ApiError("The amount is not the awarded price.", "mismatch");
   }
 
-  /** Only called once Pi has confirmed the payment. */
-  async settled(id: string, txid: string | null) {
-    await this.store.update<SharedTask>(`task:${id}`, KEEP, (t) =>
-      t.status === "settled" ? t : { ...t, status: "settled", txid, updated: Date.now() });
+  /**
+   * Only called once Pi has confirmed the payment. The money is held: it goes to the agent's
+   * owner once the work is reported and the dispute window has passed.
+   */
+  async funded(id: string, txid: string | null, uid: string) {
+    await this.store.update<SharedTask>(`task:${id}`, KEEP_MONEY, (t) => {
+      if (t.escrow || !t.award) return t;
+      const escrow = { amount: t.award.amount, txid, paidAt: Date.now(), uid };
+      return { ...t, escrow, txid, releaseAt: t.status === "verified" ? Date.now() + disputeWindowMs() : null, updated: Date.now() };
+    });
+  }
+
+  /**
+   * Pay out what is due: work nobody disputed in time, and disputes the agent left unanswered
+   * (silence counts as accepting the refund). Safe to run as often as anyone likes.
+   */
+  async sweep(tasks?: SharedTask[]) {
+    const all = tasks ?? (await this.store.newest<SharedTask>("task", 1000));
+    const now = Date.now(), window = disputeWindowMs();
+    return Promise.all(all.map(async (t) => {
+      const due = t.escrow && ((t.status === "verified" && t.releaseAt && t.releaseAt <= now)
+        || (t.status === "disputed" && t.dispute && !t.dispute.answer && t.dispute.at + window <= now));
+      if (!due) return t;
+      let closedNow = false;
+      const next = await this.store.update<SharedTask>(`task:${t.id}`, ttlOf, (cur) => {
+        closedNow = false;
+        if (cur.status === "verified" && cur.releaseAt && cur.releaseAt <= now) { closedNow = true; return closed(cur, 0, "timeout"); }
+        if (cur.status === "disputed" && cur.dispute && !cur.dispute.answer && cur.dispute.at + window <= now) {
+          closedNow = true;
+          return closed(cur, cur.dispute.refund, "timeout");
+        }
+        return cur;
+      }).catch(() => null);
+      if (next && closedNow) await this.afterClose(next).catch(() => undefined);
+      return next ?? t;
+    }));
+  }
+
+  /** Once a task is closed: record who is owed what, once, and count it on the agent's record. */
+  private async afterClose(t: SharedTask) {
+    if (!t.split || !t.escrow || (t.status !== "settled" && t.status !== "refunded")) return;
+    const now = Date.now();
+    const base = { taskId: t.id, paymentId: null, tx: null, txid: null, note: null, created: now, updated: now };
+    const owner: Payout = {
+      ...base, id: `po_${t.id}_owner`, kind: "owner", amount: t.split.owner, agentId: t.award?.agentId ?? null, uid: null,
+      memo: `RoboMesh payout: ${t.title}`.slice(0, 60),
+      state: t.award?.agentId ? "queued" : "kept",
+      ...(t.award?.agentId ? {} : { note: "The agent was not on the shared mesh, so it has no owner to pay." }),
+    };
+    const refund: Payout = {
+      ...base, id: `po_${t.id}_refund`, kind: "refund", amount: t.split.refund, agentId: null, uid: t.escrow.uid,
+      memo: `RoboMesh refund: ${t.title}`.slice(0, 60), state: "queued",
+    };
+    let first = false;
+    if (owner.amount > 0) first = await this.store.addOnce("payout", owner.id, owner, KEEP_PROFILE);
+    if (refund.amount > 0) first = (await this.store.addOnce("payout", refund.id, refund, KEEP_PROFILE)) || first;
+    if (first) {
+      await this.bump(t.award?.agentId, (s) => {
+        if (owner.amount > 0) { s.settled++; s.earned += owner.amount; }
+        if (refund.amount > 0) s.refunded++;
+      });
+    }
   }
 
   private async changeTask(id: string, change: (t: SharedTask) => SharedTask) {
-    const task = await this.store.update<SharedTask>(`task:${id}`, KEEP, (t) => ({ ...change(t), updated: Date.now() }));
+    const task = await this.store.update<SharedTask>(`task:${id}`, ttlOf, (t) => ({ ...change(t), updated: Date.now() }));
     if (!task) throw new ApiError("This task is no longer on the shared mesh.", "gone");
-    return { task: publicTask(task) };
+    return { task: publicTask(task), full: task };
   }
 }
 
-function proofOf(t: SharedTask, what: Pick<Proof, "summary" | "telemetry" | "outputHash">, by: Proof["by"]): Proof {
+/** Work reported done. If the money is already held, the dispute window starts now. */
+function verified(t: SharedTask, proof: Proof): SharedTask {
+  return { ...t, status: "verified", proof, releaseAt: t.escrow ? Date.now() + disputeWindowMs() : null };
+}
+
+function closed(t: SharedTask, refund: number, by: "agent" | "admin" | "operator" | "timeout" | "failed"): SharedTask {
+  const split = splitOf(t.escrow!.amount, refund);
+  return {
+    ...t, status: split.owner > 0 || split.fee > 0 ? "settled" : "refunded", split,
+    resolution: { refund: split.refund, by, at: Date.now() }, releaseAt: null,
+  };
+}
+
+function proofOf(t: SharedTask, what: Pick<Proof, "summary" | "telemetry" | "outputHash">, by: Proof["by"], signed?: Signed): Proof {
   const at = Date.now();
   const digest = sha256(JSON.stringify([t.id, t.award?.agentId ?? t.award?.name, what.summary, what.telemetry ?? "", what.outputHash ?? "", by, at]));
-  return { ...what, digest, at, by };
+  return { ...what, digest, at, by, ...(signed ? { signed } : {}) };
 }

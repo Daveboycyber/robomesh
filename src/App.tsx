@@ -3,6 +3,7 @@ import { BetaBar } from "@/brand/BetaBar";
 import { Logo } from "@/brand/Logo";
 import type { NewAgent } from "@/components/AddAgent";
 import { AgentRegistry } from "@/components/AgentRegistry";
+import { ClaimAgent } from "@/components/ClaimAgent";
 import { Ledger } from "@/components/Ledger";
 import { MeshView } from "@/components/MeshView";
 import { OpenInPi, PaymentPanel } from "@/components/PaymentPanel";
@@ -150,7 +151,9 @@ export default function App() {
           ...d.ledger,
         ],
       }));
-      setNotice({ text: `Payment complete. “${p.title}” is settled.` });
+      setNotice({ text: p.taskId && tasks.find((t) => t.id === p.taskId)?.shared
+        ? `Payment complete. RoboMesh holds it until you accept “${p.title}”, or the dispute window ends.`
+        : `Payment complete. “${p.title}” is settled.` });
     },
     onGone: shared.forget,
     onRecovered: (old) => {
@@ -235,6 +238,12 @@ export default function App() {
     { id: "ledger", label: "Ledger" },
   ];
   const go = (next: Tab) => { setTab(next); window.scrollTo(0, 0); };
+  const held = useMemo(() => Object.fromEntries(shared.tasks.map((t) => [t.id, t])), [shared.tasks]);
+  /** Release held money or dispute the work. The shared mesh is the only record of it. */
+  async function escrow(taskId: string, action: Action, done: string) {
+    const task = tasks.find((t) => t.id === taskId);
+    if (task?.shared && (await shared.act(task, action))) setNotice({ text: done });
+  }
   const paymentHasTask = payment && tasks.some((t) => t.id === payment.taskId && t.status === "verified");
 
   return (
@@ -315,6 +324,7 @@ export default function App() {
               onSelect={setSelectedId}
               onRegister={addAgent}
             />
+            {sharing ? <ClaimAgent operator={operator} onSignIn={() => void signIn()} busy={authBusy || !!payment} /> : null}
           </section>
         </div>
 
@@ -359,6 +369,9 @@ export default function App() {
               onDone={(id, note) => void move(id, (next) => ({ action: "done", summary: next.proof!.summary }), (t, all) => mesh.confirmDone(t, note, all))}
               onCheckPayment={() => void settlement.check()}
               onStopPayment={() => void settlement.stop()}
+              held={held}
+              onRelease={(id) => void escrow(id, { action: "release" }, "The money goes to the agent's owner.")}
+              onDispute={(id, reason, refund) => void escrow(id, { action: "dispute", reason, refund }, "Dispute sent. The agent can accept the refund or answer it.")}
             />
             {elsewhere.length ? (
               <div className="elsewhere">

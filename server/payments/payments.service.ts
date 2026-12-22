@@ -90,8 +90,9 @@ export class PaymentsService {
   /** The Pi has moved, so this always succeeds. A missed mark is made the next time it is asked about. */
   private async record(payment: PiPayment, txid: string | undefined, already: boolean) {
     const taskId = payment.metadata?.taskId;
-    if (typeof taskId === "string" && this.store.ready) {
-      await this.mesh.settled(taskId, txid ?? null).catch(() => this.log.warn("A paid task could not be marked as settled"));
+    if (typeof taskId === "string" && this.store.ready && payment.user_uid) {
+      // Held, not passed on yet: it goes to the agent's owner once the work is accepted.
+      await this.mesh.funded(taskId, txid ?? null, payment.user_uid).catch(() => this.log.warn("A paid task could not be marked as paid"));
     }
     return { fulfilled: true, already, txid: txid ?? null };
   }

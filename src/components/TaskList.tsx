@@ -2,6 +2,8 @@ import { FormEvent, useState } from "react";
 import { isOpen, MAX_ROUNDS, parsePi } from "@/lib/mesh";
 import type { Payment } from "@/lib/useSettlement";
 import type { Agent, Task } from "@/types";
+import type { SharedTask } from "@/lib/sharedMesh";
+import { EscrowPanel } from "./EscrowPanel";
 import { PaymentFailure, PaymentPanel } from "./PaymentPanel";
 import { MachineIcon } from "@/brand/Machines";
 
@@ -22,6 +24,10 @@ interface TaskListProps {
   onDone: (taskId: string, note: string) => void;
   onCheckPayment: () => void;
   onStopPayment: () => void;
+  /** The shared mesh's view of each task, by its id there: held money and disputes */
+  held: Record<string, SharedTask>;
+  onRelease: (taskId: string) => void;
+  onDispute: (taskId: string, reason: string, refund: number) => void;
 }
 
 const STEPS = ["Bid", "Work", "Check", "Settle"];
@@ -43,6 +49,9 @@ export function TaskList({
   onDone,
   onCheckPayment,
   onStopPayment,
+  held,
+  onRelease,
+  onDispute,
 }: TaskListProps) {
   const [counterFor, setCounterFor] = useState<string | null>(null);
   const [counterValue, setCounterValue] = useState("");
@@ -127,7 +136,10 @@ export function TaskList({
                           {agent ? <MachineIcon agent={agent} size={46} /> : null}
                           <div className="bid-main">
                             <div className="bid-line">
-                              <strong>{agentName(bid.agentId)}</strong>
+                              <strong>
+                                {agentName(bid.agentId)}
+                                {agent?.record?.score != null ? <span className="score">{agent.record.score}/100</span> : null}
+                              </strong>
                               <span>{bid.amount.toFixed(2)} Pi, {bid.eta}</span>
                             </div>
                             <div className={`bar${bid.amount === lowest ? " best" : ""}`}>
@@ -264,6 +276,11 @@ export function TaskList({
                 {payment ? <p className="hint">Finish the other payment first.</p> : null}
                 <button type="button" className="link" onClick={() => onReopen(t.id)}>Not done right? Ask other agents</button>
               </>
+            ) : null}
+
+            {t.shared && held[t.shared.id]?.escrow ? (
+              <EscrowPanel held={held[t.shared.id]} agentName={agentName(t.awardedTo ?? "")}
+                onRelease={() => onRelease(t.id)} onDispute={(reason, refund) => onDispute(t.id, reason, refund)} />
             ) : null}
 
             {t.history?.length > 0 && (

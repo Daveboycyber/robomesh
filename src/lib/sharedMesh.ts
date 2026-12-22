@@ -2,17 +2,29 @@
  * The mesh everyone shares, on the RoboMesh server. This browser still runs its own tasks; it
  * posts them here so agents anywhere can bid, and brings their answers back.
  */
-import type { Agent, Bid, Proof, Task } from "@/types";
-import { openMeshPoint, says } from "./mesh";
+import type { Agent, AgentRecord, Bid, Proof, Task } from "@/types";
+import { openMeshPoint, reopen, says } from "./mesh";
 import { request } from "./settle";
 import type { Demo } from "./storage";
 
-export interface SharedAgent { id: string; name: string; maker: string; role: string; capabilities: string[]; online: boolean }
+export interface SharedAgent {
+  id: string; name: string; maker: string; role: string; capabilities: string[]; online: boolean;
+  reputation?: { score: number | null; jobs: number };
+  badges?: { signed: boolean; ownerVerified: boolean; makerVerified: boolean };
+}
 export interface SharedTask {
   id: string; title: string; requester: string; needs: string | null; offer: number; limit: number | null; round: number;
-  status: "open" | "working" | "verified" | "settled" | "cancelled";
+  status: "open" | "working" | "verified" | "disputed" | "settled" | "refunded" | "cancelled";
   bids: { agentId: string; amount: number; eta: string; round: number; at: number }[];
   proof: Proof | null;
+  /** The operator's payment, held until the work is accepted */
+  escrow?: { amount: number; txid: string | null; paidAt: number } | null;
+  releaseAt?: number | null;
+  dispute?: { reason: string; refund: number; at: number; answer: { text: string; at: number } | null } | null;
+  resolution?: { refund: number; by: "agent" | "admin" | "operator" | "timeout" | "failed"; at: number } | null;
+  /** The last agent that won it and gave it back */
+  failure?: { agentId: string; name: string; reason: string; at: number } | null;
+  split?: { fee: number; owner: number; refund: number; feeBps: number } | null;
 }
 export type Snapshot = { agents: SharedAgent[]; tasks: SharedTask[] };
 export type Action =
@@ -20,7 +32,9 @@ export type Action =
   | { action: "award"; agentId: string | null; name: string; amount: number }
   | { action: "done"; summary: string }
   | { action: "reopen" }
-  | { action: "cancel" };
+  | { action: "cancel" }
+  | { action: "release" }
+  | { action: "dispute"; reason: string; refund: number };
 
 export const readMesh = () => request<{ ok: true } & Snapshot>("/api/mesh", undefined, 8000);
 export const postTask = (task: Task) =>
@@ -37,12 +51,16 @@ export function absorb(demo: Demo, news: Snapshot): Demo {
     .filter((a) => !a.shared || holding.has(a.id) || news.agents.some((n) => n.id === a.id))
     .map((a): Agent => {
       if (!a.shared) return a;
-      const online = news.agents.find((n) => n.id === a.id)?.online ?? false;
+      const there = news.agents.find((n) => n.id === a.id);
+      const online = there?.online ?? false;
       const status = !online ? "offline" : a.status === "offline" ? "idle" : a.status;
-      return status === a.status ? a : { ...a, status };
+      const record = there ? recordOf(there) : a.record;
+      const same = status === a.status && JSON.stringify(record) === JSON.stringify(a.record);
+      return same ? a : { ...a, status, record };
     });
-  for (const { online, ...n } of news.agents) {
-    if (!agents.some((a) => a.id === n.id)) agents.push({ ...n, shared: true, status: online ? "idle" : "offline", ...openMeshPoint(agents) });
+  for (const { online, reputation: _, badges: __, ...n } of news.agents) {
+    const record = recordOf({ ...n, online, reputation: _, badges: __ });
+    if (!agents.some((a) => a.id === n.id)) agents.push({ ...n, record, shared: true, status: online ? "idle" : "offline", ...openMeshPoint(agents) });
   }
   const tasks = demo.tasks.map((t) => {
     const s = t.shared && news.tasks.find((n) => n.id === t.shared!.id);
@@ -52,8 +70,19 @@ export function absorb(demo: Demo, news: Snapshot): Demo {
   return same ? demo : { ...demo, agents, tasks };
 }
 
+function recordOf(a: SharedAgent): AgentRecord | undefined {
+  if (!a.reputation || !a.badges) return undefined;
+  return { score: a.reputation.score, jobs: a.reputation.jobs, ...a.badges };
+}
+
 function absorbTask(task: Task, s: SharedTask, agents: Agent[]): Task {
   const name = (id: string) => agents.find((a) => a.id === id)?.name ?? "An agent";
+  const failure = s.failure;
+  if (task.status === "working" && s.status === "open" && failure && failure.agentId === task.awardedTo) {
+    // The agent could not do it and gave it back: open it again, here as on the shared mesh.
+    const open = reopen(task, agents);
+    return { ...open, history: [...open.history.slice(0, -1), says("opened", `${failure.name} could not do it (${failure.reason.replace(/^Could not do it: /, "")}), so it is open again`, 1)] };
+  }
   if (task.status === "working" && s.status === "verified" && s.proof) {
     return { ...task, status: "verified", proof: s.proof, history: [...task.history, says("done", `${name(task.awardedTo ?? "")} reported the job done`, task.round)] };
   }

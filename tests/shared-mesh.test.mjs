@@ -72,10 +72,10 @@ test("a job goes from post to paid, and each side sees it", async () => {
   const { task, taskKey } = await post();
   const seen = await call("GET", "agents/me", undefined, agentToken);
   assert.ok(seen.open.some((t) => t.id === task.id));
+  assert.equal((await lockFor(task, taskKey)).code, "conflict", "no payment before the task is awarded");
   assert.equal((await call("POST", "bids", { taskId: task.id, amount: 0.8, eta: "5 min" }, agentToken)).ok, true);
   assert.equal((await call("POST", `tasks/${task.id}`, { action: "award", agentId: agent.id, name: "Scout", amount: 0.8 }, taskKey)).ok, true);
   assert.equal((await call("GET", "agents/me", undefined, agentToken)).jobs[0].id, task.id);
-  assert.equal((await lockFor(task, taskKey)).code, "conflict", "no payment before the work is reported");
   const report = await call("POST", "work", { taskId: task.id, summary: "Rack is fine" }, agentToken);
   assert.equal(report.task.status, "verified");
   assert.match(report.task.proof.digest, /^[a-f0-9]{64}$/);
@@ -86,8 +86,13 @@ test("a job goes from post to paid, and each side sees it", async () => {
   assert.notEqual((await onMesh(task.id)).status, "settled", "approved is not paid");
   assert.equal((await call("POST", "complete", { paymentId: "p1", txid: "tx1" })).txid, "tx1");
   const paid = await onMesh(task.id);
-  assert.equal(paid.status, "settled");
-  assert.equal(paid.txid, "tx1");
+  assert.equal(paid.status, "verified", "paid money is held until the work is accepted");
+  assert.equal(paid.escrow.txid, "tx1");
+  assert.equal(paid.escrow.uid, undefined, "who paid stays private");
+  assert.ok(paid.releaseAt > Date.now());
+  const released = await call("POST", `tasks/${task.id}`, { action: "release" }, taskKey);
+  assert.equal(released.task.status, "settled");
+  assert.deepEqual(released.task.split, { fee: 0.024, owner: 0.776, refund: 0, feeBps: 300 });
 });
 
 test("nobody can settle, reset or rename things from outside", async () => {

@@ -27,6 +27,17 @@ export interface Agent {
   shared?: boolean;
   /** Open-source project this simulated agent is modelled on */
   repo?: string;
+  /** Its record on the shared mesh */
+  record?: AgentRecord;
+}
+
+/** What the shared mesh knows about an agent: its score out of 100, and what has been checked. */
+export interface AgentRecord {
+  score: number | null;
+  jobs: number;
+  signed: boolean;
+  ownerVerified: boolean;
+  makerVerified: boolean;
 }
 
 export interface Bid {
