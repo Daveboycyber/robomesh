@@ -4,6 +4,8 @@ interface LedgerProps {
   entries: LedgerEntry[];
 }
 
+const pi = (n: number) => `${+n.toFixed(7)} Pi`;
+
 export function Ledger({ entries }: LedgerProps) {
   if (entries.length === 0) {
     return <p className="empty">Nothing settled yet. Settled tasks are listed here.</p>;
@@ -18,6 +20,11 @@ export function Ledger({ entries }: LedgerProps) {
             <time dateTime={new Date(r.at).toISOString()}>
               {new Date(r.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
             </time>
+            {r.splits?.length ? (
+              <small>
+                {r.splits.map((s) => `${s.label} ${pi(s.pi)}`).join(" · ")}
+              </small>
+            ) : null}
             {r.txid ? <small title={r.txid}>Pi transaction {r.txid.length > 16 ? `${r.txid.slice(0, 8)}…${r.txid.slice(-6)}` : r.txid}</small> : null}
           </span>
           <strong>{r.pi.toFixed(2)} Pi</strong>

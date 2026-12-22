@@ -62,6 +62,18 @@ export interface SharedTask {
   keyHash: string; created: number; updated: number;
 }
 
+/** One closed task on the shared ledger. Public: no payer id, no keys. */
+export interface MeshLedgerEntry {
+  id: string;
+  text: string;
+  /** Amount that was held for the task */
+  pi: number;
+  at: number;
+  taskId: string;
+  txid?: string;
+  splits: { role: "physical" | "compute" | "fee" | "refund"; label: string; pi: number }[];
+}
+
 export type PayoutState = "queued" | "waiting-owner" | "sending" | "sent" | "failed" | "kept";
 
 /** Pi that RoboMesh owes someone: a robot's owner for its work, or an operator for a refund. */

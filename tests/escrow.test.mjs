@@ -182,6 +182,14 @@ test("paid money is held, released with the fee taken, and owed to the owner", a
   const { task } = await job.act({ action: "release" });
   assert.equal(task.status, "settled");
   assert.deepEqual(task.split, { fee: 0.06, owner: 1.94, refund: 0, feeBps: 300, physical: 1.552, compute: 0.388 });
+  const mesh = await call("GET", "mesh");
+  const entry = mesh.ledger.find((l) => l.taskId === task.id);
+  assert.equal(entry.id, `le_${task.id}`);
+  assert.equal(entry.pi, 2);
+  assert.deepEqual(entry.splits.map((s) => [s.role, s.pi]), [["physical", 1.552], ["compute", 0.388], ["fee", 0.06]]);
+  const again = await call("GET", "mesh");
+  assert.equal(again.ledger.filter((l) => l.taskId === task.id).length, 1, "closing twice does not duplicate the ledger");
+
   const owed = (await payouts()).find((p) => p.taskId === task.id);
   assert.equal(owed.kind, "owner");
   assert.equal(owed.amount, 1.94);

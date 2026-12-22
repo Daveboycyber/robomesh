@@ -119,6 +119,11 @@ export interface Task {
   createdAt: number;
 }
 
+export interface LedgerSplit {
+  role: "physical" | "compute" | "fee" | "refund";
+  label: string;
+  pi: number;
+}
 export interface LedgerEntry {
   id: string;
   text: string;
@@ -127,6 +132,8 @@ export interface LedgerEntry {
   taskId?: string;
   /** Pi transaction, once paid */
   txid?: string;
+  /** Physical, compute, fee and refund, when this came from the shared mesh */
+  splits?: LedgerSplit[];
 }
 
 export interface Operator {
