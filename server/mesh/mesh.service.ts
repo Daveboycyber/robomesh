@@ -1,9 +1,9 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes, randomInt, verify } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import type { Request } from "express";
 import { ApiError } from "../common/api-error.js";
 import { Store } from "../store/store.js";
-import { agentIdFor, awardLines, checkSignature, MAX_SKEW_MS, MeshKey } from "./identity.js";
+import { agentIdFor, awardLines, checkSignature, MAX_SKEW_MS, MeshKey, publicKeyObject } from "./identity.js";
 import type { ActionInput, AgentInput, AnswerInput, BidInput, FailInput, TaskInput, WorkInput } from "./mesh.schemas.js";
 import type { MeshLedgerEntry, Payout, Proof, SharedAgent, SharedTask, Signed, Split, TaskStatus } from "./mesh.types.js";
 import { bidValue, newProfile, reputationOf, type Profile, type Stats } from "./reputation.js";
@@ -285,6 +285,7 @@ export class MeshService {
         case "release":
           need("verified", "disputed");
           if (!t.escrow) throw new ApiError("Nothing has been paid for this task yet.", "conflict");
+          requireProof(t);
           return closed(t, 0, "operator");
         case "dispute": {
           need("verified");
@@ -312,6 +313,7 @@ export class MeshService {
       if (t.dispute.answer) throw new ApiError("This dispute was already answered.", "conflict");
       const answer = { text: note ?? (accept ? "Accepted the refund." : "Refused the refund."), at: Date.now(), signed };
       const dispute = { ...t.dispute, answer };
+      if (accept && t.escrow && splitOf(t.escrow.amount, t.dispute.refund).owner > 0) requireProof(t);
       return accept ? closed({ ...t, dispute }, t.dispute.refund, "agent") : { ...t, dispute };
     });
     if (accept) await this.afterClose(result.full);
@@ -323,6 +325,7 @@ export class MeshService {
     const result = await this.changeTask(id, (t) => {
       if (t.status !== "disputed" || !t.escrow) throw new ApiError("This task has no open dispute.", "conflict");
       if (refund > t.escrow.amount) throw new ApiError("The refund cannot be more than was paid.");
+      if (splitOf(t.escrow.amount, refund).owner > 0) requireProof(t);
       return closed(t, refund, "admin");
     });
     await this.afterClose(result.full);
@@ -411,8 +414,12 @@ export class MeshService {
       let closedNow = false;
       const next = await this.store.update<SharedTask>(`task:${t.id}`, ttlOf, (cur) => {
         closedNow = false;
-        if (cur.status === "verified" && cur.releaseAt && cur.releaseAt <= now) { closedNow = true; return closed(cur, 0, "timeout"); }
+        if (cur.status === "verified" && cur.releaseAt && cur.releaseAt <= now) {
+          if (!proofVerified(cur)) return cur;
+          closedNow = true; return closed(cur, 0, "timeout");
+        }
         if (cur.status === "disputed" && cur.dispute && !cur.dispute.answer && cur.dispute.at + window <= now) {
+          if (splitOf(cur.escrow!.amount, cur.dispute.refund).owner > 0 && !proofVerified(cur)) return cur;
           closedNow = true;
           return closed(cur, cur.dispute.refund, "timeout");
         }
@@ -500,5 +507,21 @@ function closed(t: SharedTask, refund: number, by: "agent" | "admin" | "operator
 function proofOf(t: SharedTask, what: Pick<Proof, "summary" | "telemetry" | "outputHash">, by: Proof["by"], signed?: Signed): Proof {
   const at = Date.now();
   const digest = sha256(JSON.stringify([t.id, t.award?.agentId ?? t.award?.name, what.summary, what.telemetry ?? "", what.outputHash ?? "", by, at]));
-  return { ...what, digest, at, by, ...(signed ? { signed } : {}) };
+  return { ...what, digest, at, by, ...(signed ? { signed, signatureVerified: true } : {}) };
+}
+
+/** A report the awarded agent signed. Re-checked, so a stored proof cannot be edited into a payout. */
+export function proofVerified(t: SharedTask): boolean {
+  const signed = t.proof?.signed;
+  if (t.proof?.by !== "agent" || !signed) return false;
+  const message = ["robomesh/1", "POST", "/api/work", String(signed.t), sha256(signed.body)].join("\n");
+  try {
+    return verify(null, Buffer.from(message), publicKeyObject(signed.publicKey), Buffer.from(signed.sig, "base64url"));
+  } catch {
+    return false;
+  }
+}
+
+function requireProof(t: SharedTask) {
+  if (!proofVerified(t)) throw new ApiError("This work has no verified signed report, so it cannot be settled.", "conflict");
 }

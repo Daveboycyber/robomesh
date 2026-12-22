@@ -12,6 +12,8 @@ export interface Proof {
   summary: string; telemetry?: string; outputHash?: string; digest: string; at: number; by: "agent" | "operator";
   /** Present when a signing agent sent the report */
   signed?: Signed;
+  /** True when the report was signed by the awarded agent. Re-checked before any payout. */
+  signatureVerified?: boolean;
 }
 /** The operator's money, held by RoboMesh until the work is accepted or a dispute is settled. */
 export interface Escrow {

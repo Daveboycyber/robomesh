@@ -365,6 +365,25 @@ test("secrets stay on the server", async () => {
   assert.equal(ready.payouts.wallet, wallet.publicKey());
 });
 
+test("an operator cannot settle without a signed agent report", async () => {
+  const job = await operator();
+  await arm.signed("POST", "bids", { taskId: job.task.id, amount: 2, eta: "2 min" });
+  await job.act({ action: "award", agentId: arm.id, name: "Arm-1", amount: 2 });
+  await job.act({ action: "done", summary: "Looks done" });
+  const lock = await call("POST", "settlement", { title: "Pick bin 3", awardedAgent: "Arm-1", amount: 2, task: { id: job.task.id, key: job.key } }, "op");
+  const id = `pay_gate_${job.task.id}`;
+  pi.payments.set(id, {
+    amount: lock.amount, memo: lock.memo, user_uid: "u-op", direction: "user_to_app", status: {},
+    metadata: { intentId: lock.intentId, issuedAt: lock.issuedAt, proof: lock.proof, taskId: lock.taskId },
+  });
+  await call("POST", "approve", { paymentId: id });
+  await call("POST", "complete", { paymentId: id, txid: `tx_${id}` });
+  const refused = await job.act({ action: "release" });
+  assert.equal(refused.code, "conflict");
+  assert.match(refused.error, /signed report/);
+  assert.equal((await onMesh(job.task.id)).status, "verified");
+});
+
 test("a compute agent on the mesh is named as the compute recipient", async () => {
   const node = await call("POST", "agents", { name: "Pi-Node-1", maker: "RoboMesh", role: "Compute node", capabilities: ["compute"] });
   assert.equal(node.status, 201);
