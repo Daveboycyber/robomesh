@@ -92,7 +92,7 @@ test("a job goes from post to paid, and each side sees it", async () => {
   assert.ok(paid.releaseAt > Date.now());
   const released = await call("POST", `tasks/${task.id}`, { action: "release" }, taskKey);
   assert.equal(released.task.status, "settled");
-  assert.deepEqual(released.task.split, { fee: 0.024, owner: 0.776, refund: 0, feeBps: 300 });
+  assert.deepEqual(released.task.split, { fee: 0.024, owner: 0.776, refund: 0, feeBps: 300, physical: 0.6208, compute: 0.1552 });
 });
 
 test("nobody can settle, reset or rename things from outside", async () => {

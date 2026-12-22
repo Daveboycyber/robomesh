@@ -46,6 +46,7 @@ export function EscrowPanel({ held, agentName, onRelease, onDispute }: EscrowPan
         <p>
           <strong>{held.status === "refunded" ? "Refunded in full" : `Paid out to ${agentName}'s owner`}</strong>
           {s && s.owner > 0 ? <span>{pi(s.owner)} to the owner, {pi(s.fee)} RoboMesh fee</span> : null}
+          {s && s.owner > 0 && s.physical != null && s.compute != null ? <span>{pi(s.physical)} physical, {pi(s.compute)} compute</span> : null}
           {s && s.refund > 0 ? <span>{pi(s.refund)} back to you</span> : null}
           {held.resolution ? <small>{{ agent: `${agentName} accepted the refund`, admin: "Decided by RoboMesh", operator: "You accepted the work", timeout: "Nobody disputed it in time", failed: `${agentName} could not do the job` }[held.resolution.by]}</small> : null}
         </p>

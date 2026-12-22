@@ -121,6 +121,14 @@ functions: `price()` decides what to charge, and `start()` makes the robot move.
 **Agents → Add an agent → Open-source** adds simulated versions of several of these. They are
 independent projects and do not endorse RoboMesh.
 
+### OM1 fleet simulator
+
+`npm run fleet:om1` registers three simulated robots (scout, drone, courier) with Ed25519 identities and has them bid and report on the shared mesh. It uses the same signing as the connectors. `npm run fleet:om1 -- --once` runs a single poll.
+
+### MCP
+
+`POST /api/mcp` speaks JSON-RPC 2.0 for an AI dispatcher: `discover_robots`, `broadcast_task`, `award_bid`, `verify_execution`. `broadcast_task` returns a `taskKey` that the award and verify tools need. `GET /api/mcp` lists the tools.
+
 ### Ready-made connectors
 
 [`connectors/`](connectors/README.md) puts these on the shared mesh. Each signs its calls, checks its awards
