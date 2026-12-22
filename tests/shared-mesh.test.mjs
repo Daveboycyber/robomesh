@@ -91,8 +91,8 @@ test("a job goes from post to paid, and each side sees it", async () => {
   assert.equal(paid.escrow.uid, undefined, "who paid stays private");
   assert.ok(paid.releaseAt > Date.now());
   const released = await call("POST", `tasks/${task.id}`, { action: "release" }, taskKey);
-  assert.equal(released.task.status, "settled");
-  assert.deepEqual(released.task.split, { fee: 0.024, owner: 0.776, refund: 0, feeBps: 300, physical: 0.6208, compute: 0.1552 });
+  assert.equal(released.code, "conflict", "an unsigned report cannot settle");
+  assert.equal((await onMesh(task.id)).status, "verified");
 });
 
 test("nobody can settle, reset or rename things from outside", async () => {
