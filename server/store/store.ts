@@ -48,13 +48,36 @@ export abstract class Store {
     return rows.flatMap((raw) => (raw === null ? [] : [JSON.parse(raw) as T]));
   }
 
+  async getMany<T>(keys: string[]): Promise<(T | null)[]> {
+    if (!keys.length) return [];
+    return (await this.readMany(keys)).map((raw) => (raw === null ? null : (JSON.parse(raw) as T)));
+  }
+
+  /** Like `update`, but starts from `start()` when there is no record yet. */
+  async upsert<T>(key: string, ttl: number, start: () => T, change: (value: T) => T): Promise<T> {
+    for (let i = 0; i < 12; i++) {
+      const raw = await this.read(key);
+      const next = change(raw === null ? start() : (JSON.parse(raw) as T));
+      if (await this.swap(key, raw, JSON.stringify(next), ttl)) return next;
+      await new Promise((done) => setTimeout(done, Math.random() * 25 * (i + 1)));
+    }
+    throw new Error("too busy");
+  }
+
+  /** Add a record to a list only if its key is free. False: it was already there. */
+  async addOnce(list: string, id: string, value: unknown, ttl: number): Promise<boolean> {
+    if (!(await this.swap(`${list}:${id}`, null, JSON.stringify(value), ttl))) return false;
+    await this.indexAdd(list, id, Date.now());
+    return true;
+  }
+
   /** Change a record. `change` may run more than once and may throw to refuse. Null: no such record. */
-  async update<T>(key: string, ttl: number, change: (value: T) => T): Promise<T | null> {
+  async update<T>(key: string, ttl: number | ((value: T) => number), change: (value: T) => T): Promise<T | null> {
     for (let i = 0; i < 12; i++) {
       const raw = await this.read(key);
       if (raw === null) return null;
       const next = change(JSON.parse(raw) as T);
-      if (await this.swap(key, raw, JSON.stringify(next), ttl)) return next;
+      if (await this.swap(key, raw, JSON.stringify(next), typeof ttl === "number" ? ttl : ttl(next))) return next;
       await new Promise((done) => setTimeout(done, Math.random() * 25 * (i + 1)));
     }
     throw new Error("too busy");

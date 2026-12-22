@@ -5,3 +5,10 @@ dist
 !.env.example
 .vercel
 .DS_Store
+
+# Agent keys made by examples/shared-agent.mjs
+.robomesh-agent.key
+*.agent.key
+# Python environments for the connectors
+connectors/**/.venv/
+__pycache__/

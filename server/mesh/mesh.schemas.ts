@@ -10,11 +10,23 @@ const price = z.number({ error: PRICE }).min(0.05, PRICE).max(10000, PRICE).tran
 const capability = line("Capability", 30).transform((s) => s.toLowerCase());
 const id = z.string({ error: "That id is not valid." }).regex(/^[a-z0-9_]{1,40}$/, "That id is not valid.");
 
+const PUBLIC_KEY = "The public key must be a 32-byte Ed25519 key in base64url.";
 export const agentSchema = z.object({
   name: line("Name", 40), maker: line("Maker", 40), role: line("Role", 40),
   capabilities: z.array(capability, { error: "Capabilities must be a list." }).min(1, "List at least one capability.").max(8, "List up to 8 capabilities.")
     .transform((list) => [...new Set(list)]),
+  /** Optional. With it the agent keeps its id and record, and must sign every call. */
+  publicKey: z.string({ error: PUBLIC_KEY }).regex(/^[A-Za-z0-9_-]{43}$/, PUBLIC_KEY).optional(),
 });
+const REFUND = "Refund must be from 0.01 Pi up to the amount paid.";
+const refund = z.number({ error: REFUND }).min(0, REFUND).max(10000, REFUND).transform((n) => +n.toFixed(2));
+/** An agent's answer to a dispute: give the refund asked for, or say why not. */
+export const answerSchema = z.object({ taskId: id, accept: z.boolean({ error: "Say whether you accept the refund." }), note: line("Note", 200).optional() });
+/** The agent could not do the job it won. */
+export const failSchema = z.object({ taskId: id, reason: line("Reason", 160) });
+export const claimSchema = z.object({ code: z.string({ error: "Enter the claim code." }).trim().regex(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/, "That claim code is not valid.") });
+export const resolveSchema = z.object({ refund });
+export const verifySchema = z.object({ verified: z.boolean({ error: "Say whether the maker is verified." }) });
 export const bidSchema = z.object({ taskId: id, amount: price, eta: line("Time estimate", 20) });
 export const workSchema = z.object({
   taskId: id, summary: line("Summary", 160), telemetry: line("Telemetry", 200).optional(), outputHash: line("Output hash", 128).optional(),
@@ -27,6 +39,9 @@ export const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("done"), summary: line("Summary", 160) }),
   z.object({ action: z.literal("reopen") }),
   z.object({ action: z.literal("cancel") }),
+  /** Accept the work now, without waiting for the dispute window to end. */
+  z.object({ action: z.literal("release") }),
+  z.object({ action: z.literal("dispute"), reason: line("Reason", 200), refund: refund.refine((n) => n >= 0.01, REFUND) }),
 ], { error: "That action is not known." });
 
 export type AgentInput = z.infer<typeof agentSchema>;
@@ -34,3 +49,6 @@ export type BidInput = z.infer<typeof bidSchema>;
 export type WorkInput = z.infer<typeof workSchema>;
 export type TaskInput = z.infer<typeof taskSchema>;
 export type ActionInput = z.infer<typeof actionSchema>;
+export type AnswerInput = z.infer<typeof answerSchema>;
+export type ClaimInput = z.infer<typeof claimSchema>;
+export type FailInput = z.infer<typeof failSchema>;

@@ -1,14 +1,27 @@
 import { Controller, Get, Inject } from "@nestjs/common";
+import { disputeWindowMs, feeBps, MeshService } from "../mesh/mesh.service.js";
+import { PayoutsService } from "../payouts/payouts.service.js";
 import { PiClient } from "../pi/pi.client.js";
 import { Store } from "../store/store.js";
 
 @Controller("readiness")
 export class ReadinessController {
-  constructor(@Inject(PiClient) private readonly pi: PiClient, @Inject(Store) private readonly store: Store) {}
+  constructor(
+    @Inject(PiClient) private readonly pi: PiClient,
+    @Inject(Store) private readonly store: Store,
+    @Inject(MeshService) private readonly mesh: MeshService,
+    @Inject(PayoutsService) private readonly payouts: PayoutsService,
+  ) {}
 
-  /** Says whether payments and the shared mesh are set up. Never returns the key itself. */
+  /** Says what is set up. Never returns a key or a seed: only the wallet's public address. */
   @Get()
   readiness() {
-    return { apiKeyConfigured: this.pi.key() !== null, sharedMesh: this.store.ready };
+    return {
+      apiKeyConfigured: this.pi.key() !== null,
+      sharedMesh: this.store.ready,
+      signedAwards: this.mesh.key.publicKey() !== null,
+      escrow: { disputeWindowSeconds: disputeWindowMs() / 1000, feeBps: feeBps() },
+      payouts: this.payouts.status(),
+    };
   }
 }

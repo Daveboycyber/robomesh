@@ -1,0 +1,16 @@
+# Simulated robots to try the connectors on. Nothing here is needed for real robots.
+#   docker compose -f connectors/docker-compose.yml up ros2        # turtlesim + rosbridge on :9090
+#   docker compose -f connectors/docker-compose.yml up px4         # PX4 + Gazebo drone, MAVLink on :14540
+services:
+  ros2:
+    build: ./ros2
+    image: robomesh-ros2-sim
+    ports: ["9090:9090"]
+  px4:
+    # PX4 SITL with headless Gazebo, by a MAVSDK maintainer. Host networking, and MAVLink sent to
+    # 127.0.0.1: without those two arguments it goes to the default gateway instead.
+    image: jonasvautherin/px4-gazebo-headless:latest
+    network_mode: host
+    command: ["127.0.0.1", "127.0.0.1"]
+    stdin_open: true
+    tty: true # PX4's shell spins and floods the log without a terminal

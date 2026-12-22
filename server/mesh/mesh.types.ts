@@ -1,17 +1,78 @@
 export interface SharedAgent {
   id: string; name: string; maker: string; role: string; capabilities: string[];
   keyHash: string; seen: number;
+  /** Ed25519 key in base64url. With one, every call this agent makes must be signed. */
+  publicKey?: string | null;
 }
 export interface SharedBid { agentId: string; amount: number; eta: string; round: number; at: number }
+/** The request an agent signed, kept so anyone with its public key can check it later. */
+export interface Signed { publicKey: string; t: number; sig: string; body: string }
 /** What was reported, by whom, and a SHA-256 fingerprint of it. A report, not evidence on its own. */
-export interface Proof { summary: string; telemetry?: string; outputHash?: string; digest: string; at: number; by: "agent" | "operator" }
+export interface Proof {
+  summary: string; telemetry?: string; outputHash?: string; digest: string; at: number; by: "agent" | "operator";
+  /** Present when a signing agent sent the report */
+  signed?: Signed;
+}
+/** The operator's money, held by RoboMesh until the work is accepted or a dispute is settled. */
+export interface Escrow {
+  amount: number; txid: string | null; paidAt: number;
+  /** Who paid, from Pi. Private: a refund goes back here. */
+  uid: string;
+}
+export interface Dispute {
+  reason: string;
+  /** What the operator asks to get back */
+  refund: number;
+  at: number;
+  /** The agent's side */
+  answer: { text: string; at: number; signed?: Signed } | null;
+}
+export interface Resolution { refund: number; by: "agent" | "admin" | "operator" | "timeout" | "failed"; at: number }
+/** The last agent that won the job and could not do it. */
+export interface Failure { agentId: string; name: string; reason: string; at: number }
+export interface Split { fee: number; owner: number; refund: number; feeBps: number }
+
+export type TaskStatus = "open" | "working" | "verified" | "disputed" | "settled" | "refunded" | "cancelled";
+
 export interface SharedTask {
   id: string; title: string; requester: string; needs: string | null;
   offer: number; limit: number | null; round: number;
-  status: "open" | "working" | "verified" | "settled" | "cancelled";
+  /** When the current round started, for response times */
+  roundAt?: number;
+  /**
+   * open: taking bids. working: awarded. verified: the work is reported done.
+   * disputed: the operator asked for money back. settled: paid out. refunded: all money went back.
+   */
+  status: TaskStatus;
   bids: SharedBid[];
   /** agentId is null when the job went to an agent that only exists in the operator's browser */
-  award: { agentId: string | null; name: string; amount: number } | null;
+  award: { agentId: string | null; name: string; amount: number; at?: number; sig?: string | null } | null;
   proof: Proof | null; txid: string | null;
+  escrow?: Escrow | null;
+  /** When held money goes to the agent's owner if nobody disputes it */
+  releaseAt?: number | null;
+  dispute?: Dispute | null;
+  resolution?: Resolution | null;
+  split?: Split | null;
+  failure?: Failure | null;
   keyHash: string; created: number; updated: number;
+}
+
+export type PayoutState = "queued" | "waiting-owner" | "sending" | "sent" | "failed" | "kept";
+
+/** Pi that RoboMesh owes someone: a robot's owner for its work, or an operator for a refund. */
+export interface Payout {
+  id: string; taskId: string; kind: "owner" | "refund";
+  amount: number; memo: string;
+  /** For an owner payout: the agent, whose owner is looked up when it is sent */
+  agentId: string | null;
+  /** For a refund: who paid. Private. */
+  uid: string | null;
+  state: PayoutState;
+  paymentId: string | null;
+  /** The transaction built for it, kept before it is sent so it is never sent twice */
+  tx: { hash: string; xdr: string; until: number } | null;
+  txid: string | null;
+  note: string | null;
+  created: number; updated: number;
 }

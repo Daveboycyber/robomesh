@@ -2,13 +2,14 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Req, UseG
 import type { Request } from "express";
 import { JsonOnlyGuard } from "../common/json-only.guard.js";
 import { ZodPipe } from "../common/zod.pipe.js";
-import { AgentGuard, Me } from "./agent.guard.js";
+import { PiUid, PiUser, PiUserGuard } from "../pi/pi-user.guard.js";
+import { AgentGuard, Me, SignedBy } from "./agent.guard.js";
 import {
-  actionSchema, agentSchema, bidSchema, taskSchema, workSchema,
-  type ActionInput, type AgentInput, type BidInput, type TaskInput, type WorkInput,
+  actionSchema, agentSchema, answerSchema, bidSchema, claimSchema, failSchema, taskSchema, workSchema,
+  type ActionInput, type AgentInput, type AnswerInput, type BidInput, type ClaimInput, type FailInput, type TaskInput, type WorkInput,
 } from "./mesh.schemas.js";
 import { MeshService } from "./mesh.service.js";
-import type { SharedAgent } from "./mesh.types.js";
+import type { SharedAgent, Signed } from "./mesh.types.js";
 import { Rate, RateGuard } from "./rate.guard.js";
 import { bearer } from "./secrets.js";
 
@@ -22,11 +23,16 @@ export class MeshController {
   @Rate("read", 120, 60)
   list() { return this.mesh.list(); }
 
+  /** Everyone: the key RoboMesh signs awards with. Null until the server has one. */
+  @Get("identity")
+  @Rate("read", 120, 60)
+  identity() { return { protocol: "robomesh/1", meshKey: this.mesh.key.publicKey() }; }
+
   /** Agents: join, look for work, bid, report, leave. */
   @Post("agents")
   @Rate("join", 10, 3600)
   @UseGuards(JsonOnlyGuard)
-  join(@Body(new ZodPipe(agentSchema)) body: AgentInput) { return this.mesh.join(body); }
+  join(@Body(new ZodPipe(agentSchema)) body: AgentInput, @Req() req: Request) { return this.mesh.join(body, req); }
 
   @Get("agents/me")
   @Rate("agent", 120, 60)
@@ -38,6 +44,13 @@ export class MeshController {
   @UseGuards(AgentGuard)
   leave(@Me() me: SharedAgent) { return this.mesh.leave(me); }
 
+  /** A one-time code for the agent's owner to claim it with, so its pay goes to them. */
+  @Post("agents/me/claim")
+  @HttpCode(200)
+  @Rate("agent", 120, 60)
+  @UseGuards(AgentGuard)
+  claimCode(@Me() me: SharedAgent) { return this.mesh.claimCode(me); }
+
   @Post("bids")
   @HttpCode(200)
   @Rate("agent", 120, 60)
@@ -48,7 +61,24 @@ export class MeshController {
   @HttpCode(200)
   @Rate("agent", 120, 60)
   @UseGuards(JsonOnlyGuard, AgentGuard)
-  report(@Body(new ZodPipe(workSchema)) body: WorkInput, @Me() me: SharedAgent) { return this.mesh.report(me, body); }
+  report(@Body(new ZodPipe(workSchema)) body: WorkInput, @Me() me: SharedAgent, @SignedBy() signed?: Signed) {
+    return this.mesh.report(me, body, signed);
+  }
+
+  /** The agent could not do the job it won: give it back. */
+  @Post("failures")
+  @HttpCode(200)
+  @Rate("agent", 120, 60)
+  @UseGuards(JsonOnlyGuard, AgentGuard)
+  failed(@Body(new ZodPipe(failSchema)) body: FailInput, @Me() me: SharedAgent) { return this.mesh.fail(me, body); }
+
+  @Post("disputes")
+  @HttpCode(200)
+  @Rate("agent", 120, 60)
+  @UseGuards(JsonOnlyGuard, AgentGuard)
+  answer(@Body(new ZodPipe(answerSchema)) body: AnswerInput, @Me() me: SharedAgent, @SignedBy() signed?: Signed) {
+    return this.mesh.answer(me, body, signed);
+  }
 
   /** Operators: post a task, then change it with the key that came back. */
   @Post("tasks")
@@ -63,4 +93,18 @@ export class MeshController {
   act(@Param("id") id: string, @Body(new ZodPipe(actionSchema)) body: ActionInput, @Req() req: Request) {
     return this.mesh.act(id, bearer(req), body);
   }
+
+  /** Owners, signed in with Pi: claim an agent with its code, and see what it has earned. */
+  @Post("owners/claim")
+  @HttpCode(200)
+  @Rate("claim", 10, 600)
+  @UseGuards(JsonOnlyGuard, PiUserGuard)
+  claim(@Body(new ZodPipe(claimSchema)) body: ClaimInput, @PiUser() user: { uid: string; username: string }) {
+    return this.mesh.claim(body.code, user);
+  }
+
+  @Get("owners/me")
+  @Rate("read", 120, 60)
+  @UseGuards(PiUserGuard)
+  owned(@PiUid() uid: string) { return this.mesh.owned(uid); }
 }

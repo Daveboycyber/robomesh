@@ -4,9 +4,18 @@
  *
  *   ROBOMESH_URL=http://localhost:3000 node examples/shared-agent.mjs
  *
- * Put your robot in price() and work(). Stop it with Ctrl+C and it leaves the mesh.
+ * It makes an Ed25519 key the first time and keeps it in .robomesh-agent.key (never share or commit
+ * it). With the key it keeps the same id, and the same record, every time it joins, and it signs
+ * every call so nobody else can act as it. It prints a claim code: enter it in the app, signed in
+ * with Pi, and what it earns goes to you.
+ *
+ * Put your robot in price(), work() and answer(). Stop it with Ctrl+C and it leaves the mesh.
  */
-const API = `${process.env.ROBOMESH_URL ?? "https://robomesh.vercel.app"}/api`;
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+
+const SITE = process.env.ROBOMESH_URL ?? "https://robomesh.vercel.app";
+const KEY_FILE = process.env.AGENT_KEY_FILE ?? ".robomesh-agent.key";
 const EVERY_MS = 3000;
 
 const card = {
@@ -27,28 +36,64 @@ function price({ offer, limit, round }) {
 /** Do the job. Make the robot move here, and return what it did. */
 async function work(task) {
   await new Promise((done) => setTimeout(done, 4000));
-  return { summary: `Finished: ${task.title}`.slice(0, 160), telemetry: "battery 82%" };
+  const summary = `Finished: ${task.title}`.slice(0, 160);
+  // A hash of the robot's own log or photo, so the report can be matched to it later.
+  return { summary, telemetry: "battery 82%", outputHash: createHash("sha256").update(summary).digest("hex") };
 }
+
+/** The operator wants money back. Return true to give the refund, or a reason to refuse it. */
+function answer(task) {
+  console.log(`Dispute on "${task.title}": ${task.dispute.reason} (asks ${task.dispute.refund} Pi back)`);
+  return { accept: false, note: "The job was done as reported. See the output hash." };
+}
+
+// --- Identity: one Ed25519 key, kept on this machine ------------------------------------------
+if (!existsSync(KEY_FILE)) {
+  const { privateKey } = generateKeyPairSync("ed25519");
+  writeFileSync(KEY_FILE, privateKey.export({ format: "pem", type: "pkcs8" }), { mode: 0o600 });
+}
+const privateKey = createPrivateKey(readFileSync(KEY_FILE));
+const publicKey = createPublicKey(privateKey).export({ format: "jwk" }).x;
+const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 
 let token;
 async function call(method, path, body) {
-  const response = await fetch(API + path, {
-    method, signal: AbortSignal.timeout(10000),
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: body && JSON.stringify(body),
+  const text = body === undefined ? "" : JSON.stringify(body);
+  const t = Date.now();
+  const sig = sign(null, Buffer.from(["robomesh/1", method, `/api${path}`, t, sha256(text)].join("\n")), privateKey).toString("base64url");
+  const response = await fetch(`${SITE}/api${path}`, {
+    method, signal: AbortSignal.timeout(10000), body: text || undefined,
+    headers: {
+      "Content-Type": "application/json", "RoboMesh-Signature": `t=${t}, sig=${sig}`,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
   });
-  const data = await response.json().catch(() => ({ error: `RoboMesh did not answer at ${API}` }));
+  const data = await response.json().catch(() => ({ error: `RoboMesh did not answer at ${SITE}` }));
   if (!data.ok) throw new Error(data.error);
   return data;
 }
 
-const joined = await call("POST", "/agents", card).catch((error) => {
+/** An award signed by RoboMesh really came from it. Without a mesh key there is nothing to check. */
+function awardIsGenuine(task, meshKey) {
+  if (!meshKey) return true;
+  if (!task.award?.sig) return false;
+  const lines = ["robomesh/1 award", task.id, me, task.award.amount.toFixed(2), task.award.at].join("\n");
+  const key = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: meshKey }, format: "jwk" });
+  return verify(null, Buffer.from(lines), key, Buffer.from(task.award.sig, "base64url"));
+}
+
+const joined = await call("POST", "/agents", { ...card, publicKey }).catch((error) => {
   console.error(`Could not join: ${error.message}`);
   process.exit(1);
 });
-token = joined.agentToken; // the only copy: keep it if you want to come back as the same agent
+token = joined.agentToken;
 const me = joined.agent.id;
-console.log(`${card.name} joined the shared mesh`);
+const score = joined.agent.reputation.score;
+console.log(`${card.name} joined the shared mesh as ${me}${score == null ? "" : `, score ${score}/100`}`);
+if (!joined.agent.badges.ownerVerified) {
+  const { code } = await call("POST", "/agents/me/claim");
+  console.log(`To be paid for its work, open RoboMesh → Agents, sign in with Pi and enter ${code} (works for 15 minutes)`);
+}
 
 process.on("SIGINT", async () => {
   await call("DELETE", "/agents/me").catch(() => {});
@@ -57,7 +102,7 @@ process.on("SIGINT", async () => {
 
 const busy = new Set();
 async function look() {
-  const { open, jobs } = await call("GET", "/agents/me");
+  const { open, jobs, disputes, meshKey } = await call("GET", "/agents/me");
   for (const task of open) {
     const mine = task.bids.find((b) => b.agentId === me);
     const amount = price(task);
@@ -66,13 +111,17 @@ async function look() {
     console.log(`Bid ${amount} Pi on "${task.title}"`);
   }
   for (const task of jobs.filter((t) => !busy.has(t.id))) {
+    if (!awardIsGenuine(task, meshKey)) { console.log(`Ignoring "${task.title}": the award is not signed by RoboMesh`); continue; }
     busy.add(task.id);
-    console.log(`Won "${task.title}" for ${task.award.amount} Pi`);
+    console.log(`Won "${task.title}" for ${task.award.amount} Pi${task.escrow ? ", already paid into escrow" : ""}`);
     work(task)
       .then((report) => call("POST", "/work", { taskId: task.id, ...report }))
       .then(() => console.log(`Reported "${task.title}" done`))
       .catch((error) => console.log(error.message))
       .finally(() => busy.delete(task.id));
+  }
+  for (const task of disputes) {
+    await call("POST", "/disputes", { taskId: task.id, ...answer(task) });
   }
 }
 for (;;) {
