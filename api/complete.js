@@ -1,3 +1,4 @@
+import { recordSettlement } from "./_lib/reputation.mjs";
 import { cleanId, piRequest, publicError, verifyPayment } from "./_lib/payments.mjs";
 import {
   bindPaymentId,
@@ -48,25 +49,46 @@ export default async function handler(req, res) {
 
     await bindPaymentId(paymentId, intentId);
     await bindTxid(txid, intentId);
+    const taskId = payment.metadata.taskId || existing?.taskId || "";
+    const amount = Number(payment.amount);
     await saveIntent(intentId, {
       ...(existing || {}),
       intentId,
-      taskId: payment.metadata.taskId || existing?.taskId || "",
+      taskId,
       paymentId,
       txid,
-      amount: Number(payment.amount),
+      amount,
       status: "completed",
       completedAt: existing?.completedAt || Date.now(),
     });
+
+    let settlement = null;
+    if (taskId) {
+      const recorded = await recordSettlement({
+        taskId,
+        amount,
+        txid,
+        intentId,
+        awardedAgent: existing?.awardedAgent,
+        split: existing?.split,
+      });
+      settlement = {
+        applied: recorded.applied,
+        reason: recorded.reason || null,
+        split: recorded.split || null,
+        reputation: recorded.reputation || null,
+      };
+    }
 
     res.status(200).json({
       ok: true,
       fulfilled: true,
       already,
       intentId,
-      taskId: payment.metadata.taskId || existing?.taskId || undefined,
-      amount: Number(payment.amount),
+      taskId: taskId || undefined,
+      amount,
       txid,
+      settlement,
     });
   } catch (error) {
     res.status(400).json({ ok: false, error: publicError(error) });

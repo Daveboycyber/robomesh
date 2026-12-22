@@ -31,6 +31,15 @@ export function Ledger({ entries }: LedgerProps) {
               {formatTime(r.at)}
               {r.txid ? ` · tx ${shortTx(r.txid)}` : " · simulated"}
             </div>
+            {r.splits && r.splits.length > 0 ? (
+              <div className="mono" style={{ marginTop: 4, fontSize: 11, opacity: 0.8 }}>
+                {r.splits.map((s) => (
+                  <div key={`${r.id}-${s.role}`}>
+                    {s.role === "physical" ? "operator" : "compute"} · {s.label} · {s.pi.toFixed(2)} π
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </div>
           <span className="ok">+{r.pi.toFixed(2)} π</span>
         </div>

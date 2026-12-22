@@ -8,6 +8,7 @@ import {
   signIntent,
   verifySession,
 } from "./_lib/payments.mjs";
+import { resolveShares } from "./_lib/reputation.mjs";
 import { saveIntent } from "./_lib/store.mjs";
 import { getSharedMesh } from "./_lib/meshStore.mjs";
 
@@ -46,6 +47,14 @@ export default async function handler(req, res) {
     const memo = settlementMemo(title);
     const intentId = crypto.randomUUID();
     const proof = signIntent(intentId, amount, memo, taskId, uid);
+    const split = body.split && typeof body.split === "object" ? resolveShares(body.split) : resolveShares();
+    const splitRecord = {
+      physicalShare: split.physical,
+      computeShare: split.compute,
+      ...(typeof body.split?.computeLabel === "string" && body.split.computeLabel.trim()
+        ? { computeLabel: body.split.computeLabel.trim().slice(0, 48) }
+        : {}),
+    };
 
     await saveIntent(intentId, {
       intentId,
@@ -55,6 +64,7 @@ export default async function handler(req, res) {
       amount: Number(amount),
       memo,
       awardedAgent,
+      split: splitRecord,
       status: "locked",
       createdAt: Date.now(),
     });
@@ -68,6 +78,7 @@ export default async function handler(req, res) {
       memo,
       proof,
       awardedAgent,
+      split: splitRecord,
     });
   } catch (error) {
     res.status(400).json({ ok: false, error: publicError(error) });

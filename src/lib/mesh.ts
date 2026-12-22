@@ -1,4 +1,5 @@
 import { seedAgents, seedLedger, seedTasks } from "../data/seed.ts";
+import { computeSplit, nextReputation } from "./reputation.ts";
 import type {
   Agent,
   Bid,
@@ -419,11 +420,8 @@ export function completeSettlementInState(
   const resolvedTaskId = task?.id ?? pending!.taskId;
   const resolvedAmount = input.amount ?? task?.amount ?? pending?.amount ?? 0;
   const workerId = task?.awardedTo ?? pending?.awardedAgentId;
-  const workerName =
-    (workerId ? state.agents.find((a) => a.id === workerId)?.name : undefined) ??
-    pending?.awardedAgent ??
-    workerId ??
-    "Agent";
+  const worker = workerId ? state.agents.find((a) => a.id === workerId) : undefined;
+  const workerName = worker?.name ?? pending?.awardedAgent ?? workerId ?? "Agent";
   const taskTitle = task?.title ?? pending?.title ?? "Task";
   const requester = task?.requester ?? pending?.requester ?? "Operator";
   const entryId = input.intentId || `settle_${resolvedTaskId}`;
@@ -434,6 +432,15 @@ export function completeSettlementInState(
       (entry.taskId && entry.taskId === resolvedTaskId && task?.status === "settled")
   );
 
+  const split = computeSplit(resolvedAmount, {
+    agentId: workerId ?? null,
+    physicalLabel: workerName,
+    workerName,
+  });
+  const reputation = worker
+    ? nextReputation(worker, { signatureVerified: Boolean(task?.executionProof?.signatureVerified) })
+    : null;
+
   const tasks = state.tasks.map((t) =>
     t.id === resolvedTaskId
       ? {
@@ -441,9 +448,13 @@ export function completeSettlementInState(
           status: "settled" as const,
           txid: input.txid ?? t.txid,
           settledAt: t.settledAt ?? Date.now(),
+          settlementSplit: split,
         }
       : t
   );
+  const agents = reputation && workerId
+    ? state.agents.map((agent) => (agent.id === workerId ? { ...agent, ...reputation } : agent))
+    : state.agents;
 
   const nextPending = { ...state.pendingSettlements };
   if (input.intentId) delete nextPending[input.intentId];
@@ -461,6 +472,7 @@ export function completeSettlementInState(
           at: Date.now(),
           taskId: resolvedTaskId,
           txid: input.txid,
+          splits: split.recipients,
         },
         ...state.ledger,
       ];
@@ -469,7 +481,7 @@ export function completeSettlementInState(
     state: {
       ...state,
       tasks,
-      agents: reconcileAgentStatuses(state.agents, tasks),
+      agents: reconcileAgentStatuses(agents, tasks),
       ledger,
       pendingSettlements: nextPending,
     },

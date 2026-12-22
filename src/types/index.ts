@@ -19,6 +19,9 @@ export interface Agent {
   x: number;
   y: number;
   reputation?: number;
+  settledCount?: number;
+  signedSettlements?: number;
+  completionRate?: number;
   source?: "seed" | "ui" | "external";
   endpoint?: string;
   publicKey?: string;
@@ -85,7 +88,23 @@ export interface Task {
   executionProof?: ExecutionProof;
   txid?: string;
   settledAt?: number;
+  settlementSplit?: SettlementSplit;
   createdAt: number;
+}
+
+export interface SplitRecipient {
+  role: "physical" | "compute";
+  label: string;
+  agentId?: string | null;
+  share: number;
+  pi: number;
+}
+
+export interface SettlementSplit {
+  total: number;
+  physicalShare: number;
+  computeShare: number;
+  recipients: SplitRecipient[];
 }
 
 export interface LedgerEntry {
@@ -95,6 +114,8 @@ export interface LedgerEntry {
   at: number;
   taskId?: string;
   txid?: string;
+  intentId?: string;
+  splits?: SplitRecipient[];
 }
 
 export interface Operator {

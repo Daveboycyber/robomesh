@@ -1,5 +1,24 @@
+import { recordSettlement } from "./_lib/reputation.mjs";
 import { cleanId, piRequest, publicError, verifyPayment } from "./_lib/payments.mjs";
 import { bindPaymentId, bindTxid, getIntent, saveIntent } from "./_lib/store.mjs";
+
+async function recordIfPossible(existing, taskId, amount, txid, intentId) {
+  if (!taskId) return null;
+  const recorded = await recordSettlement({
+    taskId,
+    amount,
+    txid,
+    intentId,
+    awardedAgent: existing?.awardedAgent,
+    split: existing?.split,
+  });
+  return {
+    applied: recorded.applied,
+    reason: recorded.reason || null,
+    split: recorded.split || null,
+    reputation: recorded.reputation || null,
+  };
+}
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -32,7 +51,17 @@ export default async function handler(req, res) {
         status: "completed",
         completedAt: existing?.completedAt || Date.now(),
       });
-      res.status(200).json({ ok: true, fulfilled: true, already: true, intentId, taskId, amount, txid });
+      const settlement = await recordIfPossible(existing, taskId, amount, txid, intentId);
+      res.status(200).json({
+        ok: true,
+        fulfilled: true,
+        already: true,
+        intentId,
+        taskId,
+        amount,
+        txid,
+        settlement,
+      });
       return;
     }
 
@@ -71,8 +100,17 @@ export default async function handler(req, res) {
       status: "completed",
       completedAt: existing?.completedAt || Date.now(),
     });
+    const settlement = await recordIfPossible(existing, taskId, amount, txid, intentId);
 
-    res.status(200).json({ ok: true, fulfilled: true, intentId, taskId, amount, txid });
+    res.status(200).json({
+      ok: true,
+      fulfilled: true,
+      intentId,
+      taskId,
+      amount,
+      txid,
+      settlement,
+    });
   } catch (error) {
     res.status(400).json({ ok: false, error: publicError(error) });
   }
