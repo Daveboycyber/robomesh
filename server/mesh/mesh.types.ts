@@ -3,6 +3,8 @@ export interface SharedAgent {
   keyHash: string; seen: number;
   /** Ed25519 key in base64url. With one, every call this agent makes must be signed. */
   publicKey?: string | null;
+  /** What the agent says it is. Not checked. */
+  kind?: "device" | "simulator" | "software";
 }
 export interface SharedBid { agentId: string; amount: number; eta: string; round: number; at: number }
 /** The request an agent signed, kept so anyone with its public key can check it later. */
@@ -29,7 +31,8 @@ export interface Dispute {
   /** The agent's side */
   answer: { text: string; at: number; signed?: Signed } | null;
 }
-export interface Resolution { refund: number; by: "agent" | "admin" | "operator" | "timeout" | "failed"; at: number }
+/** unproven: the agent never sent a signed report, so the operator got everything back */
+export interface Resolution { refund: number; by: "agent" | "admin" | "operator" | "timeout" | "failed" | "unproven"; at: number }
 /** The last agent that won the job and could not do it. */
 export interface Failure { agentId: string; name: string; reason: string; at: number }
 export interface Split {

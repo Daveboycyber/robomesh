@@ -5,7 +5,7 @@ import { ApiError } from "../common/api-error.js";
 import { Store } from "../store/store.js";
 import { agentIdFor, awardLines, checkSignature, MAX_SKEW_MS, MeshKey, publicKeyObject } from "./identity.js";
 import type { ActionInput, AgentInput, AnswerInput, BidInput, FailInput, ObservationInput, PlaceInput, SubtaskInput, TaskInput, WorkInput } from "./mesh.schemas.js";
-import type { LearningSample, MeshLedgerEntry, Payout, Proof, SharedAgent, SharedObservation, SharedPlace, SharedTask, Signed, Split, TaskStatus } from "./mesh.types.js";
+import type { LearningSample, MeshLedgerEntry, Payout, Proof, Resolution, SharedAgent, SharedObservation, SharedPlace, SharedTask, Signed, Split, TaskStatus } from "./mesh.types.js";
 import { bidValue, newProfile, reputationOf, type Profile, type Stats } from "./reputation.js";
 import { matches, newId, newKey, sha256 } from "./secrets.js";
 
@@ -215,12 +215,16 @@ export class MeshService {
   async report(agent: SharedAgent, { taskId, ...what }: WorkInput, signed?: Signed) {
     const open = await this.openSubtasks(taskId);
     if (open.length) throw new ApiError(`This task still has ${open.length} open subtask${open.length === 1 ? "" : "s"}. Finish or cancel them first.`, "conflict");
+    let counted = false;
     const result = await this.changeTask(taskId, (t) => {
       if (t.award?.agentId !== agent.id) throw new ApiError("This job was not awarded to this agent.", "forbidden");
-      if (t.status !== "working") throw new ApiError("This job is not waiting for a report.", "conflict");
+      // The agent's own report replaces the operator's word, which cannot release money.
+      const attested = t.status === "verified" && t.proof?.by === "operator";
+      if (t.status !== "working" && !attested) throw new ApiError("This job is not waiting for a report.", "conflict");
+      counted = attested;
       return verified(t, proofOf(t, what, "agent", signed));
     });
-    await this.bump(agent.id, (s) => { s.completed++; });
+    if (!counted) await this.bump(agent.id, (s) => { s.completed++; });
     if (result.full.proof?.by === "agent" && result.full.proof.signed) await this.recordSample(result.full);
     return { task: result.task };
   }
@@ -440,7 +444,10 @@ export class MeshService {
     };
   }
 
-  /** Make sure this task may be paid for now, by the person who posted it, at the agreed price. */
+  /**
+   * Make sure this task may be paid for now, by the person who posted it, at the agreed price. Only a
+   * signed report releases money, so nothing is taken for work that can never have one.
+   */
   async assertPayable(id: string, key: string, amount: number) {
     const task = await this.store.get<SharedTask>(`task:${id}`);
     if (!task) throw new ApiError("This task is no longer on the shared mesh.", "gone");
@@ -450,6 +457,12 @@ export class MeshService {
       throw new ApiError(task.status === "open" ? "Award the task before paying for it." : `This task is already ${task.status}.`, "conflict");
     }
     if (task.award?.amount !== amount) throw new ApiError("The amount is not the awarded price.", "mismatch");
+    const { agentId } = task.award;
+    if (!agentId) throw new ApiError("This agent is simulated, so it cannot be paid.", "conflict");
+    if (!(await this.profile(agentId))?.publicKey) throw new ApiError("This agent does not sign its reports, so it cannot be paid.", "conflict");
+    if (task.status === "verified" && !proofVerified(task)) {
+      throw new ApiError("The agent has not sent its own signed report yet, so this cannot be paid.", "conflict");
+    }
   }
 
   /**
@@ -465,8 +478,9 @@ export class MeshService {
   }
 
   /**
-   * Pay out what is due: work nobody disputed in time, and disputes the agent left unanswered
-   * (silence counts as accepting the refund). Safe to run as often as anyone likes.
+   * Close what is due: work nobody disputed in time, and disputes the agent left unanswered
+   * (silence counts as accepting the refund). Work the agent never signed for is refunded in full,
+   * so money cannot be left held for ever. Safe to run as often as anyone likes.
    */
   async sweep(tasks?: SharedTask[]) {
     const all = tasks ?? (await this.store.newest<SharedTask>("task", 1000));
@@ -479,8 +493,8 @@ export class MeshService {
       const next = await this.store.update<SharedTask>(`task:${t.id}`, ttlOf, (cur) => {
         closedNow = false;
         if (cur.status === "verified" && cur.releaseAt && cur.releaseAt <= now) {
-          if (!proofVerified(cur)) return cur;
-          closedNow = true; return closed(cur, 0, "timeout");
+          closedNow = true;
+          return proofVerified(cur) ? closed(cur, 0, "timeout") : closed(cur, cur.escrow!.amount, "unproven");
         }
         if (cur.status === "disputed" && cur.dispute && !cur.dispute.answer && cur.dispute.at + window <= now) {
           if (splitOf(cur.escrow!.amount, cur.dispute.refund).owner > 0 && !proofVerified(cur)) return cur;
@@ -595,7 +609,7 @@ function ledgerEntry(t: SharedTask, at: number, node: SharedAgent | null): MeshL
   };
 }
 
-function closed(t: SharedTask, refund: number, by: "agent" | "admin" | "operator" | "timeout" | "failed"): SharedTask {
+function closed(t: SharedTask, refund: number, by: Resolution["by"]): SharedTask {
   const split = splitOf(t.escrow!.amount, refund);
   return {
     ...t, status: split.owner > 0 || split.fee > 0 ? "settled" : "refunded", split,

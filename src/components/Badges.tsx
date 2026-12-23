@@ -1,4 +1,5 @@
-import type { AgentRecord } from "@/types";
+import { isLive } from "@/lib/mesh";
+import type { Agent, AgentRecord } from "@/types";
 
 const BADGES: { key: keyof Pick<AgentRecord, "signed" | "ownerVerified" | "makerVerified">; label: string; title: string }[] = [
   { key: "makerVerified", label: "Maker verified", title: "RoboMesh checked who makes this agent" },
@@ -17,12 +18,11 @@ export function Badges({ record }: { record: AgentRecord }) {
   );
 }
 
-/** A real device has an address. Everything else is simulated until it does. */
-export function Kind({ agent }: { agent: { endpoint?: string } }) {
-  const device = !!agent.endpoint;
-  return (
-    <span className={`badge ${device ? "device" : "sim"}`} title={device ? "A working device with its own address" : "A simulated agent. It is not a working device."}>
-      {device ? "Device" : "Simulated"}
-    </span>
-  );
+/** Simulated, a device, or connected without saying which. What an agent says of itself is not checked. */
+export function Kind({ agent }: { agent: Agent }) {
+  const [style, label, title] = !isLive(agent) ? ["sim", "Simulated", "Simulated by this page. It is not a working device."]
+    : agent.kind === "simulator" ? ["sim", "Simulated", "Connected, but its maker says it runs in a simulator."]
+    : agent.kind === "device" ? ["device", "Device", "Its maker says this is a working device."]
+    : ["", agent.kind === "software" ? "Software agent" : "Connected", "Connected from outside this page. It has not said it is a working device."];
+  return <span className={`badge ${style}`} title={title}>{label}</span>;
 }

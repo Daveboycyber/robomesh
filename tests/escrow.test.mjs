@@ -14,7 +14,7 @@ let app, base;
 
 before(async () => {
   Object.assign(process.env, {
-    PI_NETWORK_API_KEY: "test-key", MESH_SIGNING_KEY: randomBytes(32).toString("base64url"),
+    PI_NETWORK_API_KEY: "test-key", PAYMENTS_LIVE: "true", MESH_SIGNING_KEY: randomBytes(32).toString("base64url"),
     ADMIN_TOKEN: ADMIN, CRON_SECRET: CRON, PI_NETWORK: "testnet", PI_WALLET_SEED: wallet.secret(), PAYOUTS_ENABLED: "false",
   });
   app = await createApp();
@@ -102,7 +102,8 @@ function keyAgent() {
 
 const operator = async (over) => {
   const { task, taskKey } = await call("POST", "tasks", { title: "Pick bin 3", requester: "Line 2", offer: 2, needs: "pick", ...over });
-  return { task, key: taskKey, act: (body) => call("POST", `tasks/${task.id}`, body, taskKey) };
+  return { task, key: taskKey, act: (body) => call("POST", `tasks/${task.id}`, body, taskKey),
+    lock: () => call("POST", "settlement", { title: task.title, awardedAgent: "Arm-1", amount: 2, task: { id: task.id, key: taskKey } }, "op") };
 };
 
 /** Award to the agent, have it report, and pay into escrow as the operator. */
@@ -365,23 +366,59 @@ test("secrets stay on the server", async () => {
   assert.equal(ready.payouts.wallet, wallet.publicKey());
 });
 
-test("an operator cannot settle without a signed agent report", async () => {
+/** Pay for a job before any report, which is the only way unproven work can hold money. */
+async function prepaid() {
   const job = await operator();
   await arm.signed("POST", "bids", { taskId: job.task.id, amount: 2, eta: "2 min" });
   await job.act({ action: "award", agentId: arm.id, name: "Arm-1", amount: 2 });
-  await job.act({ action: "done", summary: "Looks done" });
-  const lock = await call("POST", "settlement", { title: "Pick bin 3", awardedAgent: "Arm-1", amount: 2, task: { id: job.task.id, key: job.key } }, "op");
-  const id = `pay_gate_${job.task.id}`;
+  const lock = await job.lock();
+  const id = `pre_${job.task.id}`;
   pi.payments.set(id, {
     amount: lock.amount, memo: lock.memo, user_uid: "u-op", direction: "user_to_app", status: {},
     metadata: { intentId: lock.intentId, issuedAt: lock.issuedAt, proof: lock.proof, taskId: lock.taskId },
   });
   await call("POST", "approve", { paymentId: id });
   await call("POST", "complete", { paymentId: id, txid: `tx_${id}` });
-  const refused = await job.act({ action: "release" });
-  assert.equal(refused.code, "conflict");
-  assert.match(refused.error, /signed report/);
-  assert.equal((await onMesh(job.task.id)).status, "verified");
+  return job;
+}
+
+test("nothing is taken for work that could never be released", async () => {
+  // The operator's word alone is not enough; the agent's signed report then makes it payable.
+  const job = await operator();
+  await arm.signed("POST", "bids", { taskId: job.task.id, amount: 2, eta: "2 min" });
+  await job.act({ action: "award", agentId: arm.id, name: "Arm-1", amount: 2 });
+  await job.act({ action: "done", summary: "Looks done" });
+  assert.match((await job.lock()).error, /signed report/);
+  assert.equal((await arm.signed("POST", "work", { taskId: job.task.id, summary: "Picked 12" })).task.proof.by, "agent");
+  assert.equal((await job.lock()).ok, true);
+  assert.equal((await arm.signed("POST", "work", { taskId: job.task.id, summary: "Again" })).code, "conflict");
+
+  const simulated = await operator();
+  await simulated.act({ action: "award", agentId: null, name: "Forge", amount: 2 });
+  await simulated.act({ action: "done", summary: "Done" });
+  assert.match((await simulated.lock()).error, /simulated/);
+
+  const plain = await call("POST", "agents", { name: "Plain", maker: "Lab", role: "Picker", capabilities: ["pick"] });
+  const unsigned = await operator();
+  await call("POST", "bids", { taskId: unsigned.task.id, amount: 2, eta: "2 min" }, plain.agentToken);
+  await unsigned.act({ action: "award", agentId: plain.agent.id, name: "Plain", amount: 2 });
+  assert.match((await unsigned.lock()).error, /does not sign/);
+});
+
+test("held money for work the agent never signed for goes back to the operator", async () => {
+  process.env.ESCROW_WINDOW_SECONDS = "0.2";
+  try {
+    const job = await prepaid();
+    await job.act({ action: "done", summary: "Looks done" });
+    assert.match((await job.act({ action: "release" })).error, /signed report/);
+    await new Promise((done) => setTimeout(done, 300));
+    const task = await onMesh(job.task.id);
+    assert.equal(task.status, "refunded");
+    assert.equal(task.resolution.by, "unproven");
+    assert.deepEqual((await payouts()).filter((p) => p.taskId === job.task.id).map((p) => [p.kind, p.amount]), [["refund", 2]]);
+  } finally {
+    delete process.env.ESCROW_WINDOW_SECONDS;
+  }
 });
 
 test("a compute agent on the mesh is named as the compute recipient", async () => {

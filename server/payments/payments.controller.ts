@@ -1,4 +1,5 @@
 import { Body, Controller, HttpCode, Inject, Post, UseGuards } from "@nestjs/common";
+import { ApiError } from "../common/api-error.js";
 import { JsonOnlyGuard } from "../common/json-only.guard.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { MeshService } from "../mesh/mesh.service.js";
@@ -8,7 +9,7 @@ import {
   completeSchema, paymentSchema, resumeSchema, settlementSchema,
   type CompleteInput, type PaymentInput, type ResumeInput, type SettlementInput,
 } from "./payments.schemas.js";
-import { PaymentsService } from "./payments.service.js";
+import { PaymentsService, paymentsLive } from "./payments.service.js";
 
 @Controller()
 @UseGuards(JsonOnlyGuard)
@@ -24,6 +25,7 @@ export class PaymentsController {
   @HttpCode(200)
   @UseGuards(PiUserGuard)
   async settlement(@Body(new ZodPipe(settlementSchema)) body: SettlementInput, @PiUid() uid: string) {
+    if (!paymentsLive()) throw new ApiError("Live Pi payments are off while wallet approval is pending.", "config");
     if (body.task) await this.mesh.assertPayable(body.task.id, body.task.key, body.amount);
     return this.locks.create(body.title, body.amount, uid, body.task?.id);
   }

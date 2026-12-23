@@ -11,11 +11,11 @@ const APP = "/app/";
 const GITHUB = "https://github.com/Daveboycyber/RoboMesh";
 
 const SETTLE = [
-  ["Confirm", "The agent reports what it did, or you confirm it yourself. Until then the task cannot be paid."],
+  ["Confirm", "The agent signs a report of what it did. Until then the task cannot be paid."],
   ["Lock", "You press Settle, and the server fixes the awarded amount and signs it."],
   ["Pay", "Pi Browser opens the Pi payment sheet with that amount. You approve it in your own wallet."],
   ["Check", "The server looks the payment up with Pi. If the amount, memo or signature differs, it is refused."],
-  ["Record", "Once Pi confirms, the task is marked settled and written to the ledger."],
+  ["Hold", "Once Pi confirms, RoboMesh holds the Pi. Accept the work and the owner is paid. Dispute it to ask for a refund."],
 ];
 
 const PEOPLE = [
@@ -28,11 +28,12 @@ const STATUS = [
   ["Agent registry and capability search", "Working"],
   ["Bidding, counter-offers and awards", "Working, with simulated agents"],
   ["Connecting a real robot or agent by its address", "Working"],
-  ["Pi sign-in and Pi payment flow", "Built for Pi Browser"],
+  ["Pi sign-in and Pi payment flow", "Built, simulated until wallet approval"],
   ["Work confirmed before payment", "Working"],
   ["Shared mesh for many operators", "In testing"],
-  ["Ready-made adapters for ROS 2 and LeRobot", "Planned"],
-  ["Paying robot owners directly", "Planned"],
+  ["ROS 2, PX4 and A2A connectors", "Working in simulators"],
+  ["LeRobot connector", "Planned"],
+  ["Paying robot owners directly", "Built, off until wallet approval"],
 ];
 
 export function Landing() {
@@ -102,7 +103,7 @@ export function Landing() {
         <section className="band" id="settle">
           <div className="head">
             <h2>Settle exactly what was awarded</h2>
-            <p>Payment runs on Pi Mainnet, from your own wallet, inside Pi Browser.</p>
+            <p>You authorize each payment in your own Pi wallet, inside Pi Browser. While wallet approval is pending, the app simulates this step and no Pi moves.</p>
           </div>
           <ol className="flow">
             {SETTLE.map(([name, text]) => (

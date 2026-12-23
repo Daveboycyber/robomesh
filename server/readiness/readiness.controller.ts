@@ -1,5 +1,6 @@
 import { Controller, Get, Inject } from "@nestjs/common";
 import { disputeWindowMs, feeBps, MeshService } from "../mesh/mesh.service.js";
+import { paymentsLive } from "../payments/payments.service.js";
 import { PayoutsService } from "../payouts/payouts.service.js";
 import { PiClient } from "../pi/pi.client.js";
 import { Store } from "../store/store.js";
@@ -18,6 +19,7 @@ export class ReadinessController {
   readiness() {
     return {
       apiKeyConfigured: this.pi.key() !== null,
+      paymentsLive: paymentsLive(),
       sharedMesh: this.store.ready,
       signedAwards: this.mesh.key.publicKey() !== null,
       escrow: { disputeWindowSeconds: disputeWindowMs() / 1000, feeBps: feeBps() },

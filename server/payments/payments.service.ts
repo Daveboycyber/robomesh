@@ -7,6 +7,9 @@ import { LockService } from "./lock.service.js";
 
 const CLAIM_TTL = 30 * 86400;
 
+/** Off until the app wallet is approved: no new payment can start. One already open can still finish. */
+export const paymentsLive = () => process.env.PAYMENTS_LIVE?.trim() === "true";
+
 /** The life of a Pi payment. Every step reads it from Pi and checks it against its lock first. */
 @Injectable()
 export class PaymentsService {

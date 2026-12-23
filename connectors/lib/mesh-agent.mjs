@@ -103,7 +103,7 @@ export async function runAgent({
 }) {
   const { privateKey, publicKey } = loadKey(keyFile);
   const mesh = meshClient({ site, privateKey });
-  const joined = await mesh.call("POST", "/agents", { ...card, publicKey });
+  const joined = await mesh.call("POST", "/agents", { ...card, kind: process.env.AGENT_KIND || card.kind, publicKey });
   mesh.setToken(joined.agentToken);
   const me = joined.agent.id;
   const score = joined.agent.reputation?.score;

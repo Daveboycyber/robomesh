@@ -135,6 +135,7 @@ export const seedLedger: LedgerEntry[] = [
     id: "l1",
     text: "Kite-3 settled last-mile drop for Harbor",
     pi: 0.32,
+    simulated: true,
     at: now - 1000 * 60 * 90,
   },
 ];

@@ -37,7 +37,7 @@ export function withStatus(agents: Agent[], tasks: Task[]): Agent[] {
 }
 
 /** Decides its own prices, rather than being simulated here. */
-const isLive = (a: Agent) => !!(a.endpoint || a.shared);
+export const isLive = (a: Agent) => !!(a.endpoint || a.shared);
 const canAnswer = (a: Agent) => a.status === "idle" || a.status === "negotiating";
 
 /** Ask up to three agents for a price, free ones first. Busy and offline agents will not answer. */

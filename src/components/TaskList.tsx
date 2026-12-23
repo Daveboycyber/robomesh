@@ -1,10 +1,11 @@
 import { FormEvent, useState } from "react";
-import { isOpen, MAX_ROUNDS, parsePi } from "@/lib/mesh";
+import { isLive, isOpen, MAX_ROUNDS, parsePi } from "@/lib/mesh";
 import type { Payment } from "@/lib/useSettlement";
 import type { Agent, Task } from "@/types";
 import type { SharedTask } from "@/lib/sharedMesh";
 import { EscrowPanel } from "./EscrowPanel";
-import { PaymentFailure, PaymentPanel, Simulated } from "./PaymentPanel";
+import { PaymentFailure, PaymentPanel } from "./PaymentPanel";
+import { SimulatedPay } from "./SimulatedPay";
 import { Kind } from "./Badges";
 import { MachineIcon } from "@/brand/Machines";
 
@@ -14,8 +15,12 @@ interface TaskListProps {
   agents: Agent[];
   payment: Payment | null;
   failures: Record<string, { text: string; browser?: boolean }>;
-  /** Why nothing can be settled right now, if so */
-  payBlocked?: string;
+  /** Why this task cannot be paid for right now, if so */
+  payBlocked: (task: Task) => string | undefined;
+  /** Whether settling this task only simulates a payment */
+  simulates: (task: Task) => boolean;
+  onSimulate: (taskId: string, step: "report" | "authorize" | "accept" | "reject") => void;
+  username?: string;
   onAward: (taskId: string, agentId: string) => void;
   onSettle: (taskId: string) => void;
   onRequestBetter: (taskId: string) => void;
@@ -33,7 +38,7 @@ interface TaskListProps {
 }
 
 const STEPS = ["Quote", "Work", "Evidence", "Settle"];
-const stepOf = (t: Task) => (isOpen(t) ? 0 : t.status === "verified" ? 2 : t.status === "settled" ? 4 : 1);
+const stepOf = (t: Task) => (isOpen(t) ? 0 : t.status === "verified" ? 2 : t.status === "settled" || t.status === "refunded" ? 4 : 1);
 
 export function TaskList({
   tasks,
@@ -42,6 +47,9 @@ export function TaskList({
   payment,
   failures,
   payBlocked,
+  simulates,
+  onSimulate,
+  username,
   onAward,
   onSettle,
   onRequestBetter,
@@ -68,6 +76,11 @@ export function TaskList({
 
   const agentName = (id: string) => agents.find((a) => a.id === id)?.name ?? id;
 
+  const makerOf = (id: string) => {
+    const maker = agents.find((a) => a.id === id)?.maker;
+    return maker ? ` (${maker})` : "";
+  };
+
   function submitCounter(e: FormEvent, task: Task) {
     e.preventDefault();
     const limit = parsePi(counterValue);
@@ -89,6 +102,11 @@ export function TaskList({
         const subs = t.shared ? sharedTasks.filter((s) => s.parentId === t.shared!.id) : [];
         const gone = t.status === "working" && (!worker || worker.status === "offline");
         const paying = payment?.taskId === t.id ? payment : null;
+        const realMoney = paying || (t.shared && held[t.shared.id]?.escrow);
+        const simulated = !realMoney && (!!t.settlement || simulates(t));
+        const blocked = payBlocked(t);
+        // Each agent's last price, kept in view after the award
+        const quotes = [...new Map(t.bids.map((b) => [b.agentId, b])).values()];
         const lastRound = t.round >= MAX_ROUNDS;
         const showHistory = expandedHistory[t.id];
 
@@ -118,30 +136,11 @@ export function TaskList({
             <dl className="spend">
               <div><dt>Who authorizes</dt><dd>You, in your Pi wallet</dd></div>
               <div><dt>Limit</dt><dd>{(t.counterAmount ?? t.offer ?? t.amount).toFixed(2)} Pi per task</dd></div>
-              <div><dt>Rejected job</dt><dd>{t.awardedTo ? "The agent can give it back, or you dispute and get a refund." : "Cancel it, or award a different bid."}</dd></div>
+              <div><dt>Rejected job</dt><dd>{t.awardedTo ? "Dispute it and ask for a refund. If the agent refuses, RoboMesh decides." : "Cancel it, or award a different bid."}</dd></div>
             </dl>
 
-            {t.settlement && activeBids.length > 0 ? (
-              <>
-                <p className="hint">Quotes from {new Set(activeBids.map((b) => agents.find((a) => a.id === b.agentId)?.maker).filter(Boolean)).size} manufacturers</p>
-                <ul className="bids">
-                  {activeBids.map((bid) => {
-                    const agent = agents.find((a) => a.id === bid.agentId);
-                    return (
-                      <li key={`ex-${bid.agentId}`}>
-                        {agent ? <MachineIcon agent={agent} size={46} /> : null}
-                        <div className="bid-main">
-                          <div className="bid-line">
-                            <strong>{agentName(bid.agentId)}{bid.agentId === t.awardedTo ? " · awarded" : ""}</strong>
-                            <span>{bid.amount.toFixed(2)} Pi, {bid.eta}</span>
-                          </div>
-                          {agent ? <span className="bid-maker">{agent.maker} · {agent.role} <Kind agent={agent} /></span> : null}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </>
+            {t.awardedTo && quotes.length > 1 ? (
+              <p className="hint">Quotes: {quotes.map((b) => `${agentName(b.agentId)}${makerOf(b.agentId)} ${b.amount.toFixed(2)} Pi`).join(", ")}</p>
             ) : null}
 
             {isOpen(t) && (
@@ -267,7 +266,8 @@ export function TaskList({
                 ) : (
                   <>
                     <p className="hint">
-                      {worker?.shared ? `${worker.name} will report here when it is done. You can also confirm it yourself.`
+                      {worker && !isLive(worker) ? `${worker.name} is simulated. Ask for its report, or confirm the work yourself.`
+                        : worker?.shared ? `${worker.name} will report here when it is done. You can also confirm it yourself.`
                         : "Confirm the work is done, then settle."}
                     </p>
                     {note?.id === t.id ? (
@@ -277,7 +277,10 @@ export function TaskList({
                           placeholder="Crate is at dock 2, seal intact" />
                       </label>
                     ) : null}
-                    <button type="button" className={`btn wide${worker?.shared ? "" : " primary"}`} onClick={() => {
+                    {worker && !isLive(worker) ? (
+                      <button type="button" className="btn wide primary" onClick={() => onSimulate(t.id, "report")}>Get {worker.name}'s report</button>
+                    ) : null}
+                    <button type="button" className={`btn wide${worker?.endpoint ? " primary" : ""}`} onClick={() => {
                       onDone(t.id, note?.id === t.id ? note.text : "");
                       setNote(null);
                     }}>
@@ -293,7 +296,7 @@ export function TaskList({
 
             {t.proof ? (
               <div className="pay proof">
-                <Simulated />
+                {t.proof.simulated ? <span className="sim-flag">Simulated report. Not signed by a real agent.</span> : null}
                 <p>
                   <strong>{t.proof.by === "agent" ? `Delivery evidence from ${agentName(t.awardedTo ?? "")}` : "Confirmed by you, not a signed agent report"}</strong>
                   <span>{t.proof.summary}</span>
@@ -302,22 +305,18 @@ export function TaskList({
                 </p>
               </div>
             ) : null}
-            {t.settlement ? (
-              <div className="pay proof">
-                <Simulated />
-                <p>
-                  <strong>You authorized {t.settlement.amount.toFixed(2)} Pi in your Pi wallet</strong>
-                  <span>Simulated. The wallet review is still pending, so this is not a live payment.</span>
-                  <span>{t.settlement.physical.toFixed(2)} Pi physical, {t.settlement.compute.toFixed(2)} Pi compute, {t.settlement.fee.toFixed(2)} Pi fee{t.settlement.refund ? `, ${t.settlement.refund.toFixed(2)} Pi refund` : ""}.</span>
-                  <span>A rejected job is refunded. Cancel before award, or dispute after.</span>
-                </p>
-              </div>
+            {simulated && (t.status === "verified" || t.settlement) ? (
+              <>
+                <SimulatedPay task={t} agentName={agentName(t.awardedTo ?? "")} username={username}
+                  onAuthorize={() => onSimulate(t.id, "authorize")} onClose={(ok) => onSimulate(t.id, ok ? "accept" : "reject")} />
+                {t.settlement ? null : <button type="button" className="link" onClick={() => onReopen(t.id)}>Not done right? Ask other agents</button>}
+              </>
             ) : null}
-            {t.status === "verified" && !paying ? (
+            {t.status === "verified" && !paying && !simulated ? (
               <>
                 {failures[t.id] ? <PaymentFailure {...failures[t.id]} /> : null}
-                {payBlocked ? <p className="blocked">{payBlocked}</p> : null}
-                <button type="button" className="btn primary wide" disabled={!!payment || !!payBlocked} onClick={() => onSettle(t.id)}>
+                {blocked ? <p className="blocked">{blocked}</p> : null}
+                <button type="button" className="btn primary wide" disabled={!!payment || !!blocked} onClick={() => onSettle(t.id)}>
                   {failures[t.id] ? "Try again" : `Settle ${t.amount.toFixed(2)} Pi`}
                 </button>
                 {payment ? <p className="hint">Finish the other payment first.</p> : null}

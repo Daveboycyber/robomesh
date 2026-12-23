@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { after, before, beforeEach, test } from "node:test";
 import { createApp } from "../server/app.ts";
 import { MemoryStore } from "../server/store/memory.store.ts";
@@ -10,10 +11,11 @@ let app, base;
 
 before(async () => {
   process.env.PI_NETWORK_API_KEY = "test-key";
+  process.env.PAYMENTS_LIVE = "true";
   app = await createApp();
   await app.listen(0, "127.0.0.1");
   base = `${await app.getUrl()}/api/`;
-  ({ agent, agentToken } = await join());
+  ({ agent, agentToken } = await join({ publicKey: PUB }));
   other = await join({ name: "Rival" });
 });
 after(() => app.close());
@@ -42,9 +44,19 @@ globalThis.fetch = async (url, { method, headers, body }) => {
   return Response.json(p);
 };
 
+/** The main agent signs every call, as an agent must to be paid. */
+const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+const PUB = publicKey.export({ format: "jwk" }).x;
+function signature(method, path, body) {
+  const t = Date.now(), text = body === undefined ? "" : JSON.stringify(body);
+  const lines = ["robomesh/1", method, `/api/${path}`, t, createHash("sha256").update(text).digest("hex")].join("\n");
+  return { "RoboMesh-Signature": `t=${t}, sig=${sign(null, Buffer.from(lines), privateKey).toString("base64url")}` };
+}
+
 async function call(method, path, body, key) {
+  const signs = (key && key === agentToken) || body?.publicKey === PUB;
   const response = await realFetch(base + path, {
-    method, headers: { "Content-Type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
+    method, headers: { "Content-Type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}), ...(signs ? signature(method, path, body) : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return { status: response.status, ...(await response.json()) };
@@ -91,8 +103,7 @@ test("a job goes from post to paid, and each side sees it", async () => {
   assert.equal(paid.escrow.uid, undefined, "who paid stays private");
   assert.ok(paid.releaseAt > Date.now());
   const released = await call("POST", `tasks/${task.id}`, { action: "release" }, taskKey);
-  assert.equal(released.code, "conflict", "an unsigned report cannot settle");
-  assert.equal((await onMesh(task.id)).status, "verified");
+  assert.equal(released.task.status, "settled");
 });
 
 test("nobody can settle, reset or rename things from outside", async () => {
@@ -134,7 +145,7 @@ test("bids obey the offer, the limit and the capability", async () => {
 
 test("settling checks the task, its key and its price", async () => {
   const { task, taskKey } = await awarded();
-  await call("POST", `tasks/${task.id}`, { action: "done", summary: "Seen it" }, taskKey);
+  await call("POST", "work", { taskId: task.id, summary: "Seen it" }, agentToken);
   assert.equal((await lockFor({ ...task, id: "unknown" }, taskKey)).code, "gone");
   assert.equal((await lockFor(task, "wrong")).code, "forbidden");
   assert.equal((await lockFor(task, taskKey, 0.05)).code, "mismatch");
@@ -146,7 +157,7 @@ test("settling checks the task, its key and its price", async () => {
 
 test("a task is paid once, but a cancelled payment can be replaced", async () => {
   const { task, taskKey } = await awarded();
-  await call("POST", `tasks/${task.id}`, { action: "done", summary: "Seen it" }, taskKey);
+  await call("POST", "work", { taskId: task.id, summary: "Seen it" }, agentToken);
   pay("a", await lockFor(task, taskKey));
   pay("b", await lockFor(task, taskKey));
   assert.equal((await call("POST", "approve", { paymentId: "a" })).ok, true);
