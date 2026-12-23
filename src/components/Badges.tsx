@@ -16,3 +16,13 @@ export function Badges({ record }: { record: AgentRecord }) {
     </span>
   );
 }
+
+/** A real device has an address. Everything else is simulated until it does. */
+export function Kind({ agent }: { agent: { endpoint?: string } }) {
+  const device = !!agent.endpoint;
+  return (
+    <span className={`badge ${device ? "device" : "sim"}`} title={device ? "A working device with its own address" : "A simulated agent. It is not a working device."}>
+      {device ? "Device" : "Simulated"}
+    </span>
+  );
+}
