@@ -102,6 +102,20 @@ export interface Payout {
 }
 
 
+/** A training sample from a finished, agent-signed report. Public: no keys, no payer. */
+export interface LearningSample {
+  id: string;
+  taskId: string;
+  title: string;
+  needs: string | null;
+  agentId: string;
+  summary: string;
+  telemetry?: string;
+  outputHash?: string;
+  digest: string;
+  at: number;
+}
+
 /** A named place an agent published for others to use. */
 export interface SharedPlace {
   id: string;

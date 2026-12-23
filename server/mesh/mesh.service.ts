@@ -5,7 +5,7 @@ import { ApiError } from "../common/api-error.js";
 import { Store } from "../store/store.js";
 import { agentIdFor, awardLines, checkSignature, MAX_SKEW_MS, MeshKey, publicKeyObject } from "./identity.js";
 import type { ActionInput, AgentInput, AnswerInput, BidInput, FailInput, ObservationInput, PlaceInput, SubtaskInput, TaskInput, WorkInput } from "./mesh.schemas.js";
-import type { MeshLedgerEntry, Payout, Proof, SharedAgent, SharedObservation, SharedPlace, SharedTask, Signed, Split, TaskStatus } from "./mesh.types.js";
+import type { LearningSample, MeshLedgerEntry, Payout, Proof, SharedAgent, SharedObservation, SharedPlace, SharedTask, Signed, Split, TaskStatus } from "./mesh.types.js";
 import { bidValue, newProfile, reputationOf, type Profile, type Stats } from "./reputation.js";
 import { matches, newId, newKey, sha256 } from "./secrets.js";
 
@@ -87,11 +87,12 @@ export class MeshService {
   constructor(@Inject(Store) private readonly store: Store) {}
 
   async list() {
-    const [agents, tasks, ledger, places, observations] = await Promise.all([
+    const [agents, tasks, ledger, places, observations, learning] = await Promise.all([
       this.store.newest<SharedAgent>("agent", 100), this.store.newest<SharedTask>("task", 100),
       this.store.newest<MeshLedgerEntry>("ledger", 50),
       this.store.newest<SharedPlace>("place", 50),
       this.store.newest<SharedObservation>("observation", 50),
+      this.store.newest<LearningSample>("learning", 50),
     ]);
     const now = Date.now();
     const swept = await this.sweep(tasks);
@@ -102,6 +103,7 @@ export class MeshService {
       ledger,
       places,
       observations,
+      learning,
       agents: listed.map((a) => publicAgent(a, profiles.get(a.id) ?? null)),
       tasks: swept.filter((t) => now - t.updated < DAY * 1000).map((t) => {
         const bids = t.bids
@@ -220,6 +222,7 @@ export class MeshService {
       return verified(t, proofOf(t, what, "agent", signed));
     });
     await this.bump(agent.id, (s) => { s.completed++; });
+    if (result.full.proof?.by === "agent" && result.full.proof.signed) await this.recordSample(result.full);
     return { task: result.task };
   }
 
@@ -541,6 +544,18 @@ export class MeshService {
     const nodes = agents.filter((a) => a.id !== excludeId && a.capabilities.some((c) => c.toLowerCase() === "compute"));
     nodes.sort((a, b) => b.seen - a.seen);
     return nodes[0] ?? null;
+  }
+
+  /** A signed agent report becomes a training sample. Idempotent per task. */
+  private async recordSample(t: SharedTask) {
+    const proof = t.proof;
+    if (!proof || proof.by !== "agent" || !t.award?.agentId) return;
+    const sample: LearningSample = {
+      id: `ls_${t.id}`, taskId: t.id, title: t.title, needs: t.needs, agentId: t.award.agentId,
+      summary: proof.summary, telemetry: proof.telemetry, outputHash: proof.outputHash,
+      digest: proof.digest, at: proof.at,
+    };
+    await this.store.addOnce("learning", sample.id, sample, KEEP);
   }
 
   private async subtasksOf(parentId: string): Promise<SharedTask[]> {
