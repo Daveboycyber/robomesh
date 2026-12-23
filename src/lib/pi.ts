@@ -14,7 +14,7 @@ export type IncompletePayment = {
   transaction?: { txid?: string } | null;
 };
 
-export type PaymentCallbacks = {
+type PaymentCallbacks = {
   onReadyForServerApproval: (paymentId: string) => void;
   onReadyForServerCompletion: (paymentId: string, txid: string) => void;
   onCancel: (paymentId: string) => void;
@@ -37,7 +37,7 @@ declare global {
   }
 }
 
-export const inPiBrowser = () => /PiBrowser/i.test(navigator.userAgent);
+const inPiBrowser = () => /PiBrowser/i.test(navigator.userAgent);
 
 let sdk: Promise<boolean> | null = null;
 

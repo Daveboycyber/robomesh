@@ -32,7 +32,7 @@ const ttlOf = (t: SharedTask) => (t.escrow ? KEEP_MONEY : KEEP);
 const profileKey = (agentId: string) => `profile:${agentId}`;
 
 /** Share of the owner amount that goes to the physical robot operator. The rest is compute. */
-export const physicalShare = () => {
+const physicalShare = () => {
   const n = Number(process.env.PHYSICAL_SHARE ?? 0.8);
   return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0.8;
 };
@@ -54,7 +54,7 @@ export function splitOf(amount: number, refund: number, bps = feeBps()): Split {
 function publicTask({ keyHash: _, escrow, ...task }: SharedTask) {
   return { ...task, escrow: escrow ? { amount: escrow.amount, txid: escrow.txid, paidAt: escrow.paidAt } : null };
 }
-export type PublicTask = ReturnType<typeof publicTask>;
+type PublicTask = ReturnType<typeof publicTask>;
 
 function publicAgent({ keyHash: _, seen, ...agent }: SharedAgent, profile: Profile | null) {
   return {
@@ -69,7 +69,6 @@ function publicAgent({ keyHash: _, seen, ...agent }: SharedAgent, profile: Profi
     },
   };
 }
-export type PublicAgent = ReturnType<typeof publicAgent>;
 
 /**
  * The mesh that everyone shares. Who may do what:
@@ -537,7 +536,6 @@ export class MeshService {
     }
   }
 
-
   /** The compute recipient: the most recently seen agent with capability "compute", other than the robot. */
   private async computeNode(excludeId: string | null): Promise<SharedAgent | null> {
     const agents = await this.store.newest<SharedAgent>("agent", 100);
@@ -580,7 +578,6 @@ function verified(t: SharedTask, proof: Proof): SharedTask {
   return { ...t, status: "verified", proof, releaseAt: t.escrow ? Date.now() + disputeWindowMs() : null };
 }
 
-
 function ledgerEntry(t: SharedTask, at: number, node: SharedAgent | null): MeshLedgerEntry {
   const name = t.award?.name || "Agent";
   const split = t.split!;
@@ -613,7 +610,7 @@ function proofOf(t: SharedTask, what: Pick<Proof, "summary" | "telemetry" | "out
 }
 
 /** A report the awarded agent signed. Re-checked, so a stored proof cannot be edited into a payout. */
-export function proofVerified(t: SharedTask): boolean {
+function proofVerified(t: SharedTask): boolean {
   const signed = t.proof?.signed;
   if (t.proof?.by !== "agent" || !signed) return false;
   const message = ["robomesh/1", "POST", "/api/work", String(signed.t), sha256(signed.body)].join("\n");

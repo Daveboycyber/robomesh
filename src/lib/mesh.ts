@@ -8,7 +8,7 @@ import type { BidReply } from "./agentLink";
 export const MAX_ROUNDS = 5;
 export const REPLY_WINDOW_MS = 6000;
 /** Agents on the shared mesh check for work every few seconds, so they get longer. */
-export const SHARED_WINDOW_MS = 12000;
+const SHARED_WINDOW_MS = 12000;
 export const MIN_PI = 0.05;
 export const MAX_PI = 10000;
 
@@ -87,7 +87,7 @@ export function tick(task: Task, agents: Agent[], now: number): Task {
     agentId: w.agentId,
     amount: round2(task.amount * (0.72 + (already + i) * 0.1)),
     eta: `${3 + (already + i) * 3} min`,
-    round: task.round, active: true, note: "initial",
+    round: task.round, active: true,
   }));
   const history = [
     ...task.history,
@@ -147,7 +147,7 @@ export function requestBetter(task: Task, agents: Agent[]): Task {
   if (!isOpen(task) || task.waiting?.length || task.round >= MAX_ROUNDS || !active.length) return task;
   const round = task.round + 1;
   const revised: Bid[] = active.map((b, i) => isRemote(agents, b.agentId) ? b : ({
-    ...b, round, note: "revised",
+    ...b, round,
     amount: round2(b.amount * (1 - (0.08 + i * 0.02 + Math.random() * 0.03))),
     eta: `${Math.max(2, parseInt(b.eta, 10) - 1)} min`,
   }));
@@ -169,9 +169,9 @@ export function counterOffer(task: Task, limit: number, agents: Agent[]): Task {
   const round = task.round + 1;
   const asked = active.filter((b) => b.amount > limit && isRemote(agents, b.agentId));
   const revised: Bid[] = active.filter((b) => !asked.includes(b)).map((b) => {
-    if (b.amount <= limit) return { ...b, round, note: "accepts counter" };
-    if ((b.amount + limit) / 2 <= limit * 1.05) return { ...b, amount: round2(limit), round, note: "matched counter" };
-    return { ...b, round, active: false, note: "withdrew" };
+    if (b.amount <= limit) return { ...b, round };
+    if ((b.amount + limit) / 2 <= limit * 1.05) return { ...b, amount: round2(limit), round };
+    return { ...b, round, active: false };
   });
   return {
     ...task, ...askRemotes(asked, agents, limit), status: "negotiating", round, counterAmount: limit,

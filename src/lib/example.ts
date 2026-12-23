@@ -20,9 +20,9 @@ export function guidedExample(now = Date.now()): { task: Task; ledger: LedgerEnt
     round: 1,
     awardedTo: "forge",
     bids: [
-      { agentId: "forge", amount: 1.56, eta: "4 min", round: 1, active: true, note: "Anvil Lab" },
-      { agentId: "harbor", amount: 1.72, eta: "6 min", round: 1, active: true, note: "Dock OS" },
-      { agentId: "nimbus", amount: 1.8, eta: "8 min", round: 1, active: true, note: "Fieldline" },
+      { agentId: "forge", amount: 1.56, eta: "4 min", round: 1, active: true },
+      { agentId: "harbor", amount: 1.72, eta: "6 min", round: 1, active: true },
+      { agentId: "nimbus", amount: 1.8, eta: "8 min", round: 1, active: true },
     ],
     proof: {
       summary: "Dock 4 inspected. Seal intact, no obstruction.",

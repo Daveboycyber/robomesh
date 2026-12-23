@@ -11,10 +11,10 @@ const KEEP = 365 * 86400;
 const LOCK_S = 120;
 const BATCH = 10;
 
-export const payoutsEnabled = () => process.env.PAYOUTS_ENABLED?.trim() === "true";
+const payoutsEnabled = () => process.env.PAYOUTS_ENABLED?.trim() === "true";
 
 /** What anyone may see of a payout: not who is paid, and not the signed transaction. */
-export const publicPayout = ({ uid: _, tx, ...p }: Payout) => ({ ...p, txHash: tx?.hash ?? null });
+const publicPayout = ({ uid: _, tx, ...p }: Payout) => ({ ...p, txHash: tx?.hash ?? null });
 
 /**
  * Sends what RoboMesh owes, from the app wallet, as Pi app-to-user payments. Nothing is sent unless

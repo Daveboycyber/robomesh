@@ -1,7 +1,7 @@
 /** The RoboMesh mark: an R built as a jointed robot arm, its hand picked out in orange.
  *  In the navbar it draws itself, then waves and blinks now and then; hovering makes it
  *  wave straight away (see brand.css). */
-export function Mark({ size = 30 }: { size?: number }) {
+function Mark({ size = 30 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="10 8 46 49" aria-hidden="true" className="mark">
       <path className="mark-line mark-body" pathLength="1" d="M19 49V16h17l9 9-9 9H19" />

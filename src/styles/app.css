@@ -36,7 +36,7 @@
 .state { flex: none; padding: 3px 9px; border-radius: 7px; background: var(--plate-2); color: var(--steel); font-size: 14px; font-weight: 560; }
 .state.open, .state.negotiating { background: #43200f; color: #ff9a73; }
 .state.verified { text-transform: none; }
-.state.working, .state.awarded, .state.verified { background: var(--orange); color: var(--graphite); }
+.state.working, .state.verified { background: var(--orange); color: var(--graphite); }
 .state.settled { background: var(--bone); color: var(--graphite); }
 .state.disputed { background: #43200f; color: #ff9a73; }
 .state.refunded { background: var(--plate-2); color: var(--bone); }

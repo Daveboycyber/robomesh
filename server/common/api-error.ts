@@ -1,4 +1,4 @@
-export type ErrorCode =
+type ErrorCode =
   | "config" // the server has no Pi key
   | "signin" // no valid Pi sign-in came with the request
   | "invalid" // the request itself is wrong

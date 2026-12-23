@@ -1,6 +1,6 @@
-export type Failure = { ok: false; error: string; code?: string; retry?: boolean };
-export type SettlementLock = { ok: true; intentId: string; issuedAt: number; amount: number; memo: string; proof: string; taskId?: string };
-export type SettlementResult = { ok: true; fulfilled?: boolean; already?: boolean; txid?: string | null } | Failure;
+type Failure = { ok: false; error: string; code?: string; retry?: boolean };
+type SettlementLock = { ok: true; intentId: string; issuedAt: number; amount: number; memo: string; proof: string; taskId?: string };
+type SettlementResult = { ok: true; fulfilled?: boolean; already?: boolean; txid?: string | null } | Failure;
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 

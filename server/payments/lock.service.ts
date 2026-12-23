@@ -7,7 +7,7 @@ const MEMO_PREFIX = "RoboMesh settlement";
 /** A lock must be approved within this time. Finishing a payment already sent has no limit. */
 const TTL_MS = 30 * 60 * 1000;
 
-export interface Lock {
+interface Lock {
   intentId: string;
   issuedAt: number;
   amount: string;

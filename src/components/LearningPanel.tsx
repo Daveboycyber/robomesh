@@ -1,16 +1,4 @@
-
-export interface LearningSample {
-  id: string;
-  taskId: string;
-  title: string;
-  needs: string | null;
-  agentId: string;
-  summary: string;
-  telemetry?: string;
-  outputHash?: string;
-  digest: string;
-  at: number;
-}
+import type { LearningSample } from "@/lib/sharedMesh";
 
 /** Training samples from signed agent reports. */
 export function LearningPanel({ samples }: { samples: LearningSample[] }) {
