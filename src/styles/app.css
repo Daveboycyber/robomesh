@@ -168,3 +168,10 @@
 .spend dt { color: var(--steel); }
 .spend dd { margin: 0; color: var(--bone); }
 .bid-maker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; color: var(--steel); font-size: 13px; }
+
+.context { margin: 0.75rem 0 1rem; }
+.context h2 { font-size: 1rem; margin: 0 0 0.4rem; }
+.context ul { list-style: none; margin: 0; padding: 0; }
+.context li { padding: 0.25rem 0; }
+.subtasks { list-style: none; margin: 0.5rem 0 0; padding: 0.4rem 0 0 0.75rem; border-left: 2px solid var(--line, #333); }
+.subtasks li { display: flex; gap: 0.5rem; align-items: center; padding: 0.2rem 0; font-size: 0.9rem; }

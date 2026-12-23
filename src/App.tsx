@@ -9,6 +9,7 @@ import { MeshView } from "@/components/MeshView";
 import { OpenInPi, PaymentPanel } from "@/components/PaymentPanel";
 import { TaskForm } from "@/components/TaskForm";
 import { TaskList } from "@/components/TaskList";
+import { ContextPanel } from "@/components/ContextPanel";
 import { openMachines } from "@/data/openMachines";
 import { seedAgents, seedLedger, seedTasks } from "@/data/seed";
 import { askForBid, readCard, tellAwarded } from "@/lib/agentLink";
@@ -359,9 +360,11 @@ export default function App() {
                 ledger: [ledger, ...d.ledger.filter((x) => x.id !== "example-ledger")],
               }));
             }}>Run the example</button>
+            <ContextPanel places={shared.places} observations={shared.observations} />
             <TaskList
               tasks={tasks}
               agents={agents}
+              sharedTasks={shared.tasks}
               payment={payment}
               failures={settlement.failures}
               payBlocked={payBlocked}

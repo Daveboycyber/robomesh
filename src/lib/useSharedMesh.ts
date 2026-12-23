@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Task } from "@/types";
-import { absorb, actOn, postTask, readMesh, type Action, type SharedTask } from "./sharedMesh";
+import { absorb, actOn, postTask, readMesh, type Action, type SharedObservation, type SharedPlace, type SharedTask } from "./sharedMesh";
 import { withRetry } from "./settle";
 import type { Demo } from "./storage";
 
@@ -16,6 +16,8 @@ type Options = {
 /** Keeps this browser and the shared mesh in step. Without one, everything still works alone. */
 export function useSharedMesh({ enabled, change, onProblem }: Options) {
   const [tasks, setTasks] = useState<SharedTask[]>([]);
+  const [places, setPlaces] = useState<SharedPlace[]>([]);
+  const [observations, setObservations] = useState<SharedObservation[]>([]);
   const busy = useRef(new Set<string>());
 
   useEffect(() => {
@@ -28,6 +30,8 @@ export function useSharedMesh({ enabled, change, onProblem }: Options) {
       asking = false;
       if (!live || !news.ok) return;
       setTasks(news.tasks);
+      setPlaces(news.places ?? []);
+      setObservations(news.observations ?? []);
       change((d) => absorb(d, news));
     };
     void poll();
@@ -72,5 +76,5 @@ export function useSharedMesh({ enabled, change, onProblem }: Options) {
     return false;
   }, [forget, onProblem]);
 
-  return { tasks, publish, act, forget };
+  return { tasks, places, observations, publish, act, forget };
 }
