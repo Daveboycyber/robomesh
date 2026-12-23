@@ -39,6 +39,16 @@ export const subtaskSchema = z.object({
   offer: price,
   needs: capability.nullish(),
 });
+export const placeSchema = z.object({
+  name: line("Place name", 40),
+  x: z.number({ error: "x must be a number." }).min(-10000).max(10000),
+  y: z.number({ error: "y must be a number." }).min(-10000).max(10000),
+  theta: z.number().min(-Math.PI).max(Math.PI).nullish(),
+});
+export const observationSchema = z.object({
+  text: line("Observation", 200),
+  placeId: id.nullish(),
+});
 export const actionSchema = z.discriminatedUnion("action", [
   /** A new round. `limit` is the most the operator will pay; `fresh` clears the old bids. */
   z.object({ action: z.literal("ask"), limit: price.nullish(), fresh: z.boolean().optional() }),
@@ -56,6 +66,8 @@ export type BidInput = z.infer<typeof bidSchema>;
 export type WorkInput = z.infer<typeof workSchema>;
 export type TaskInput = z.infer<typeof taskSchema>;
 export type SubtaskInput = z.infer<typeof subtaskSchema>;
+export type PlaceInput = z.infer<typeof placeSchema>;
+export type ObservationInput = z.infer<typeof observationSchema>;
 export type ActionInput = z.infer<typeof actionSchema>;
 export type AnswerInput = z.infer<typeof answerSchema>;
 export type ClaimInput = z.infer<typeof claimSchema>;

@@ -4,8 +4,8 @@ import type { Request } from "express";
 import { ApiError } from "../common/api-error.js";
 import { Store } from "../store/store.js";
 import { agentIdFor, awardLines, checkSignature, MAX_SKEW_MS, MeshKey, publicKeyObject } from "./identity.js";
-import type { ActionInput, AgentInput, AnswerInput, BidInput, FailInput, SubtaskInput, TaskInput, WorkInput } from "./mesh.schemas.js";
-import type { MeshLedgerEntry, Payout, Proof, SharedAgent, SharedTask, Signed, Split, TaskStatus } from "./mesh.types.js";
+import type { ActionInput, AgentInput, AnswerInput, BidInput, FailInput, ObservationInput, PlaceInput, SubtaskInput, TaskInput, WorkInput } from "./mesh.schemas.js";
+import type { MeshLedgerEntry, Payout, Proof, SharedAgent, SharedObservation, SharedPlace, SharedTask, Signed, Split, TaskStatus } from "./mesh.types.js";
 import { bidValue, newProfile, reputationOf, type Profile, type Stats } from "./reputation.js";
 import { matches, newId, newKey, sha256 } from "./secrets.js";
 
@@ -87,9 +87,11 @@ export class MeshService {
   constructor(@Inject(Store) private readonly store: Store) {}
 
   async list() {
-    const [agents, tasks, ledger] = await Promise.all([
+    const [agents, tasks, ledger, places, observations] = await Promise.all([
       this.store.newest<SharedAgent>("agent", 100), this.store.newest<SharedTask>("task", 100),
       this.store.newest<MeshLedgerEntry>("ledger", 50),
+      this.store.newest<SharedPlace>("place", 50),
+      this.store.newest<SharedObservation>("observation", 50),
     ]);
     const now = Date.now();
     const swept = await this.sweep(tasks);
@@ -98,6 +100,8 @@ export class MeshService {
     const scores = new Map(listed.map((a) => [a.id, reputationOf(profiles.get(a.id)?.stats ?? newProfile(a.id, null).stats).score]));
     return {
       ledger,
+      places,
+      observations,
       agents: listed.map((a) => publicAgent(a, profiles.get(a.id) ?? null)),
       tasks: swept.filter((t) => now - t.updated < DAY * 1000).map((t) => {
         const bids = t.bids
@@ -233,6 +237,34 @@ export class MeshService {
     });
     await this.afterClose(result.full);
     return { task: result.task };
+  }
+
+  /** An agent publishes a named place. Republishing the same name updates it. */
+  async publishPlace(agent: SharedAgent, input: PlaceInput) {
+    const existing = (await this.store.newest<SharedPlace>("place", 100)).find(
+      (p) => p.publishedBy === agent.id && p.name.toLowerCase() === input.name.toLowerCase(),
+    );
+    const id = existing?.id ?? newId("pl");
+    const place: SharedPlace = {
+      id, name: input.name, x: +input.x.toFixed(3), y: +input.y.toFixed(3),
+      theta: input.theta ?? null, publishedBy: agent.id, at: Date.now(),
+    };
+    await this.store.add("place", id, place, KEEP);
+    return { place };
+  }
+
+  /** An agent publishes a short observation. Optionally tied to a place that exists. */
+  async publishObservation(agent: SharedAgent, input: ObservationInput) {
+    if (input.placeId) {
+      const place = await this.store.get<SharedPlace>(`place:${input.placeId}`);
+      if (!place) throw new ApiError("That place is not on the shared mesh.", "gone");
+    }
+    const id = newId("ob");
+    const observation: SharedObservation = {
+      id, text: input.text, placeId: input.placeId ?? null, publishedBy: agent.id, at: Date.now(),
+    };
+    await this.store.add("observation", id, observation, KEEP);
+    return { observation };
   }
 
   async post(input: TaskInput) {
