@@ -14,7 +14,7 @@
  * Price: BASE_PI plus PI_PER_M for each metre to drive (0.2 and 0.1 by default), within the offer.
  */
 import { fileURLToPath } from "node:url";
-import { runAgent, sha256 } from "../lib/mesh-agent.mjs";
+import { publishPlace, runAgent, sha256 } from "../lib/mesh-agent.mjs";
 import { loadPlaces, mapPoint, namedPlace } from "../lib/places.mjs";
 import { rosbridge } from "./rosbridge.mjs";
 
@@ -144,6 +144,12 @@ export async function start() {
       role: robot.role,
       capabilities: env.CAPABILITIES ? env.CAPABILITIES.split(",").map((c) => c.trim()) : robot.capabilities,
       eta: "2 min",
+    },
+    async context(mesh) {
+      for (const [name, point] of Object.entries(places)) {
+        await publishPlace(mesh, { name, x: point.x, y: point.y, theta: point.theta ?? null });
+      }
+      if (Object.keys(places).length) console.log(`[ros2] published ${Object.keys(places).length} places`);
     },
     async price(task) {
       const goal = where(task.title, places);
