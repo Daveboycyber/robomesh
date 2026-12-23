@@ -5,8 +5,8 @@ import { ZodPipe } from "../common/zod.pipe.js";
 import { PiUid, PiUser, PiUserGuard } from "../pi/pi-user.guard.js";
 import { AgentGuard, Me, SignedBy } from "./agent.guard.js";
 import {
-  actionSchema, agentSchema, answerSchema, bidSchema, claimSchema, failSchema, observationSchema, placeSchema, taskSchema, workSchema,
-  type ActionInput, type AgentInput, type AnswerInput, type BidInput, type ClaimInput, type FailInput, type ObservationInput, type PlaceInput, type TaskInput, type WorkInput,
+  actionSchema, agentSchema, answerSchema, bidSchema, claimSchema, failSchema, observationSchema, placeSchema, subtaskSchema, taskSchema, workSchema,
+  type ActionInput, type AgentInput, type AnswerInput, type BidInput, type ClaimInput, type FailInput, type ObservationInput, type PlaceInput, type SubtaskInput, type TaskInput, type WorkInput,
 } from "./mesh.schemas.js";
 import { MeshService } from "./mesh.service.js";
 import type { SharedAgent, Signed } from "./mesh.types.js";
@@ -92,6 +92,15 @@ export class MeshController {
   @UseGuards(JsonOnlyGuard)
   act(@Param("id") id: string, @Body(new ZodPipe(actionSchema)) body: ActionInput, @Req() req: Request) {
     return this.mesh.act(id, bearer(req), body);
+  }
+
+  /** The agent that won a task posts a subtask under it. Returns the subtask and its key, once. */
+  @Post("subtasks")
+  @HttpCode(200)
+  @Rate("agent", 60, 60)
+  @UseGuards(JsonOnlyGuard, AgentGuard)
+  delegate(@Body(new ZodPipe(subtaskSchema)) body: SubtaskInput, @Me() me: SharedAgent) {
+    return this.mesh.delegate(me, body);
   }
 
   /** Owners, signed in with Pi: claim an agent with its code, and see what it has earned. */

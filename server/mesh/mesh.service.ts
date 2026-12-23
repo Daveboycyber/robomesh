@@ -4,7 +4,7 @@ import type { Request } from "express";
 import { ApiError } from "../common/api-error.js";
 import { Store } from "../store/store.js";
 import { agentIdFor, awardLines, checkSignature, MAX_SKEW_MS, MeshKey, publicKeyObject } from "./identity.js";
-import type { ActionInput, AgentInput, AnswerInput, BidInput, FailInput, ObservationInput, PlaceInput, TaskInput, WorkInput } from "./mesh.schemas.js";
+import type { ActionInput, AgentInput, AnswerInput, BidInput, FailInput, ObservationInput, PlaceInput, SubtaskInput, TaskInput, WorkInput } from "./mesh.schemas.js";
 import type { MeshLedgerEntry, Payout, Proof, SharedAgent, SharedObservation, SharedPlace, SharedTask, Signed, Split, TaskStatus } from "./mesh.types.js";
 import { bidValue, newProfile, reputationOf, type Profile, type Stats } from "./reputation.js";
 import { matches, newId, newKey, sha256 } from "./secrets.js";
@@ -212,6 +212,8 @@ export class MeshService {
   }
 
   async report(agent: SharedAgent, { taskId, ...what }: WorkInput, signed?: Signed) {
+    const open = await this.openSubtasks(taskId);
+    if (open.length) throw new ApiError(`This task still has ${open.length} open subtask${open.length === 1 ? "" : "s"}. Finish or cancel them first.`, "conflict");
     const result = await this.changeTask(taskId, (t) => {
       if (t.award?.agentId !== agent.id) throw new ApiError("This job was not awarded to this agent.", "forbidden");
       if (t.status !== "working") throw new ApiError("This job is not waiting for a report.", "conflict");
@@ -277,6 +279,33 @@ export class MeshService {
     return { task: publicTask(task), taskKey: key };
   }
 
+  /**
+   * An agent that won a task posts a subtask under it. One level only.
+   * The subtask offers together cannot exceed what the parent pays.
+   * Returns the subtask and its key, once. The agent uses the key to award bids.
+   */
+  async delegate(agent: SharedAgent, input: SubtaskInput) {
+    const parent = await this.store.get<SharedTask>(`task:${input.parentId}`);
+    if (!parent) throw new ApiError("That parent task is no longer on the shared mesh.", "gone");
+    if (parent.award?.agentId !== agent.id) throw new ApiError("Only the agent that was awarded this task can delegate it.", "forbidden");
+    if (parent.status !== "working") throw new ApiError("You can only delegate a task you are currently working on.", "conflict");
+    if (parent.parentId) throw new ApiError("A subtask cannot be delegated further.", "conflict");
+    const siblings = await this.subtasksOf(parent.id);
+    const committed = siblings.filter((s) => s.status !== "cancelled" && s.status !== "refunded").reduce((sum, s) => sum + s.offer, 0);
+    const room = parent.award.amount - committed;
+    if (input.offer > room + 0.001) throw new ApiError(`Subtask offers cannot add up to more than the parent pays (${parent.award.amount} Pi). ${room.toFixed(2)} Pi left.`, "conflict");
+    const id = newId("ts"), key = newKey(), now = Date.now();
+    const task: SharedTask = {
+      id, title: input.title, requester: agent.name, needs: input.needs ?? null, offer: input.offer,
+      limit: null, round: 1, roundAt: now, status: "open", bids: [], award: null, proof: null, txid: null,
+      escrow: null, releaseAt: null, dispute: null, resolution: null, split: null,
+      parentId: parent.id, delegatedBy: agent.id,
+      keyHash: sha256(key), created: now, updated: now,
+    };
+    await this.store.add("task", id, task, KEEP);
+    return { task: publicTask(task), taskKey: key };
+  }
+
   async act(id: string, key: string, input: ActionInput) {
     let before: SharedTask | null = null;
     const result = await this.changeTask(id, (t) => {
@@ -296,6 +325,7 @@ export class MeshService {
         }
         case "award": {
           need("open");
+          if (t.delegatedBy && input.agentId === t.delegatedBy) throw new ApiError("An agent cannot award a subtask to itself.", "conflict");
           if (input.amount > ceiling(t)) throw new ApiError("That is more than the offer.");
           if (input.agentId && !t.bids.some((b) => b.agentId === input.agentId && b.amount === input.amount)) {
             throw new ApiError("That bid has changed. Look at the latest bids.", "conflict");
@@ -467,12 +497,27 @@ export class MeshService {
     if (!t.split || !t.escrow || (t.status !== "settled" && t.status !== "refunded")) return;
     const now = Date.now();
     const base = { taskId: t.id, paymentId: null, tx: null, txid: null, note: null, created: now, updated: now };
+    // Finished subtasks are paid out of the delegating agent's share. A refunded parent pays none.
+    const kids = t.status === "settled" ? (await this.subtasksOf(t.id)).filter((s) => s.status === "settled" || s.status === "verified") : [];
+    const delegated = kids.reduce((sum, s) => sum + (s.award?.amount ?? s.offer), 0);
+    const ownerAmount = kids.length ? Math.max(0, +(t.split.owner - delegated).toFixed(2)) : t.split.owner;
     const owner: Payout = {
-      ...base, id: `po_${t.id}_owner`, kind: "owner", amount: t.split.owner, agentId: t.award?.agentId ?? null, uid: null,
+      ...base, id: `po_${t.id}_owner`, kind: "owner", amount: ownerAmount, agentId: t.award?.agentId ?? null, uid: null,
       memo: `RoboMesh payout: ${t.title}`.slice(0, 60),
       state: t.award?.agentId ? "queued" : "kept",
       ...(t.award?.agentId ? {} : { note: "The agent was not on the shared mesh, so it has no owner to pay." }),
     };
+    for (const kid of kids) {
+      const amt = +(kid.award?.amount ?? kid.offer).toFixed(2);
+      if (amt <= 0) continue;
+      const sub: Payout = {
+        ...base, id: `po_${kid.id}_owner`, kind: "owner", amount: amt, agentId: kid.award?.agentId ?? null, uid: null,
+        memo: `RoboMesh subtask: ${kid.title}`.slice(0, 60),
+        state: kid.award?.agentId ? "queued" : "kept",
+        taskId: kid.id,
+      };
+      await this.store.addOnce("payout", sub.id, sub, KEEP_PROFILE);
+    }
     const refund: Payout = {
       ...base, id: `po_${t.id}_refund`, kind: "refund", amount: t.split.refund, agentId: null, uid: t.escrow.uid,
       memo: `RoboMesh refund: ${t.title}`.slice(0, 60), state: "queued",
@@ -496,6 +541,16 @@ export class MeshService {
     const nodes = agents.filter((a) => a.id !== excludeId && a.capabilities.some((c) => c.toLowerCase() === "compute"));
     nodes.sort((a, b) => b.seen - a.seen);
     return nodes[0] ?? null;
+  }
+
+  private async subtasksOf(parentId: string): Promise<SharedTask[]> {
+    const tasks = await this.store.newest<SharedTask>("task", 100);
+    return tasks.filter((t) => t.parentId === parentId);
+  }
+
+  private async openSubtasks(parentId: string): Promise<SharedTask[]> {
+    const kids = await this.subtasksOf(parentId);
+    return kids.filter((t) => t.status === "open" || t.status === "working");
   }
 
   private async changeTask(id: string, change: (t: SharedTask) => SharedTask) {

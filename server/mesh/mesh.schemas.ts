@@ -32,6 +32,13 @@ export const workSchema = z.object({
   taskId: id, summary: line("Summary", 160), telemetry: line("Telemetry", 200).optional(), outputHash: line("Output hash", 128).optional(),
 });
 export const taskSchema = z.object({ title: line("Task title", 80), requester: line("Requester", 40), offer: price, needs: capability.nullish() });
+/** An agent that won a task posts a subtask under it. */
+export const subtaskSchema = z.object({
+  parentId: id,
+  title: line("Task title", 80),
+  offer: price,
+  needs: capability.nullish(),
+});
 export const placeSchema = z.object({
   name: line("Place name", 40),
   x: z.number({ error: "x must be a number." }).min(-10000).max(10000),
@@ -58,6 +65,7 @@ export type AgentInput = z.infer<typeof agentSchema>;
 export type BidInput = z.infer<typeof bidSchema>;
 export type WorkInput = z.infer<typeof workSchema>;
 export type TaskInput = z.infer<typeof taskSchema>;
+export type SubtaskInput = z.infer<typeof subtaskSchema>;
 export type PlaceInput = z.infer<typeof placeSchema>;
 export type ObservationInput = z.infer<typeof observationSchema>;
 export type ActionInput = z.infer<typeof actionSchema>;
