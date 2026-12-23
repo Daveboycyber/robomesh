@@ -17,6 +17,7 @@ import { SANDBOX } from "@/lib/pi";
 import { checkReadiness } from "@/lib/settle";
 import type { Action } from "@/lib/sharedMesh";
 import { loadDemo, saveDemo, type Demo } from "@/lib/storage";
+import { guidedExample } from "@/lib/example";
 import { useSettlement } from "@/lib/useSettlement";
 import { useSharedMesh } from "@/lib/useSharedMesh";
 import type { Agent, Operator, Task } from "@/types";
@@ -349,6 +350,15 @@ export default function App() {
 
           <section className="panel" data-panel="tasks">
             <h2>Tasks</h2>
+            <p className="hint">One task, three manufacturers, from a quote to a simulated settlement.</p>
+            <button type="button" className="btn small" onClick={() => {
+              const { task, ledger } = guidedExample();
+              change((d) => ({
+                ...d,
+                tasks: [task, ...d.tasks.filter((x) => x.id !== "example")],
+                ledger: [ledger, ...d.ledger.filter((x) => x.id !== "example-ledger")],
+              }));
+            }}>Run the example</button>
             <TaskList
               tasks={tasks}
               agents={agents}
