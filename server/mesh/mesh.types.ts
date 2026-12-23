@@ -101,7 +101,6 @@ export interface Payout {
   created: number; updated: number;
 }
 
-
 /** A training sample from a finished, agent-signed report. Public: no keys, no payer. */
 export interface LearningSample {
   id: string;

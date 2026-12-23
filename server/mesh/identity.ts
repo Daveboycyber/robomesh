@@ -18,14 +18,14 @@ import { sha256 } from "./secrets.js";
  *
  * A signature is good for one minute and only once, so a copied request cannot be sent again.
  */
-export const SIGNATURE_HEADER = "robomesh-signature";
+const SIGNATURE_HEADER = "robomesh-signature";
 export const MAX_SKEW_MS = 60_000;
 
 const PUBLIC_KEY = /^[A-Za-z0-9_-]{43}$/;
 const SIGNATURE = /^[A-Za-z0-9_-]{86}$/;
 const PKCS8_ED25519 = Buffer.from("302e020100300506032b657004220420", "hex");
 
-export const isPublicKey = (key: string) => PUBLIC_KEY.test(key);
+const isPublicKey = (key: string) => PUBLIC_KEY.test(key);
 
 /** The id an agent with this key always has, so its record and its reputation follow the key. */
 export const agentIdFor = (publicKey: string) => `ag_${sha256(`robomesh-agent:${publicKey}`).slice(0, 12)}`;
@@ -39,7 +39,7 @@ export function publicKeyObject(publicKey: string): KeyObject {
   }
 }
 
-export interface SignedRequest {
+interface SignedRequest {
   /** The exact text that was signed */
   message: string;
   t: number;

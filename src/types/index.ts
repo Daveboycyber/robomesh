@@ -3,7 +3,6 @@ export type AgentStatus = "idle" | "negotiating" | "working" | "offline";
 export type TaskStatus =
   | "open"
   | "negotiating"
-  | "awarded"
   | "working"
   | "verified"
   | "settled"
@@ -44,7 +43,6 @@ export interface Bid {
   agentId: string;
   amount: number;
   eta: string;
-  note?: string;
   round: number;
   active: boolean;
   /** When the shared mesh received it */

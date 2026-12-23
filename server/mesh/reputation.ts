@@ -31,7 +31,7 @@ export interface Stats {
   earned: number;
 }
 
-export const emptyStats = (): Stats => ({
+const emptyStats = (): Stats => ({
   bids: 0, priceRatio: 0, responseMs: 0, awarded: 0, completed: 0, settled: 0, disputed: 0, refunded: 0, earned: 0,
 });
 
@@ -40,9 +40,9 @@ export const newProfile = (agentId: string, publicKey: string | null): Profile =
 });
 
 /** Neutral starting score, so a new agent is neither ahead of nor behind a proven one by default. */
-export const NEW_SCORE = 60;
+const NEW_SCORE = 60;
 
-export interface Reputation {
+interface Reputation {
   /** 0 to 100, or null before the agent has had a job */
   score: number | null;
   jobs: number;

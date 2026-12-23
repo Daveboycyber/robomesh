@@ -7,7 +7,7 @@ import { openMeshPoint, reopen, says } from "./mesh";
 import { request } from "./settle";
 import type { Demo } from "./storage";
 
-export interface SharedAgent {
+interface SharedAgent {
   id: string; name: string; maker: string; role: string; capabilities: string[]; online: boolean;
   reputation?: { score: number | null; jobs: number };
   badges?: { signed: boolean; ownerVerified: boolean; makerVerified: boolean };
@@ -31,7 +31,7 @@ export interface SharedTask {
 export interface SharedPlace { id: string; name: string; x: number; y: number; theta?: number | null; publishedBy: string; at: number }
 export interface SharedObservation { id: string; text: string; placeId?: string | null; publishedBy: string; at: number }
 export interface LearningSample { id: string; taskId: string; title: string; needs: string | null; agentId: string; summary: string; telemetry?: string; outputHash?: string; digest: string; at: number }
-export type Snapshot = { agents: SharedAgent[]; tasks: SharedTask[]; ledger?: LedgerEntry[]; places?: SharedPlace[]; observations?: SharedObservation[]; learning?: LearningSample[] };
+type Snapshot = { agents: SharedAgent[]; tasks: SharedTask[]; ledger?: LedgerEntry[]; places?: SharedPlace[]; observations?: SharedObservation[]; learning?: LearningSample[] };
 export type Action =
   | { action: "ask"; limit?: number; fresh?: boolean }
   | { action: "award"; agentId: string | null; name: string; amount: number }
@@ -63,9 +63,9 @@ export function absorb(demo: Demo, news: Snapshot): Demo {
       const same = status === a.status && JSON.stringify(record) === JSON.stringify(a.record);
       return same ? a : { ...a, status, record };
     });
-  for (const { online, reputation: _, badges: __, ...n } of news.agents) {
-    const record = recordOf({ ...n, online, reputation: _, badges: __ });
-    if (!agents.some((a) => a.id === n.id)) agents.push({ ...n, record, shared: true, status: online ? "idle" : "offline", ...openMeshPoint(agents) });
+  for (const there of news.agents) {
+    const { online, reputation: _, badges: __, ...card } = there;
+    if (!agents.some((a) => a.id === card.id)) agents.push({ ...card, record: recordOf(there), shared: true, status: online ? "idle" : "offline", ...openMeshPoint(agents) });
   }
   const tasks = demo.tasks.map((t) => {
     const s = t.shared && news.tasks.find((n) => n.id === t.shared!.id);

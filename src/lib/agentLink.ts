@@ -11,7 +11,7 @@
 import type { Agent, Task } from "@/types";
 import { MAX_PI, MIN_PI } from "./mesh";
 
-export const PROTOCOL = "robomesh/1";
+const PROTOCOL = "robomesh/1";
 const MAX_REPLY = 20000;
 
 export type Bid = { amount: number; eta: string };

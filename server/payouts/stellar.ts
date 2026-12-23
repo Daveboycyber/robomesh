@@ -10,9 +10,9 @@ const TIMEOUT_MS = 10_000;
 /** A built transaction is only valid this long, so after it, one that never landed can be rebuilt safely. */
 const VALID_S = 180;
 
-export interface BuiltTx { hash: string; xdr: string; until: number }
+interface BuiltTx { hash: string; xdr: string; until: number }
 
-export function network() {
+function network() {
   const name = process.env.PI_NETWORK?.trim();
   if (name !== "mainnet" && name !== "testnet") throw new ApiError("Set PI_NETWORK to mainnet or testnet before sending payouts.", "config");
   return NETWORKS[name];

@@ -163,7 +163,7 @@ export function TaskList({
                   const makers = [...new Set(activeBids.map((b) => agents.find((a) => a.id === b.agentId)?.maker).filter(Boolean))];
                   return makers.length > 1 ? <p className="hint">Bids from {makers.length} manufacturers: {makers.join(", ")}</p> : null;
                 })()}
-                {(isOpen(t) || t.settlement) && activeBids.length > 0 && (
+                {activeBids.length > 0 && (
                   <ul className="bids">
                     {activeBids.map((bid) => {
                       const agent = agents.find((a) => a.id === bid.agentId);
@@ -183,9 +183,7 @@ export function TaskList({
                               <i style={{ width: `${(bid.amount / ceiling) * 100}%` }} />
                             </div>
                           </div>
-                          {isOpen(t) ? (
-                            <button type="button" className="btn small" onClick={() => onAward(t.id, bid.agentId)}>Award</button>
-                          ) : null}
+                          <button type="button" className="btn small" onClick={() => onAward(t.id, bid.agentId)}>Award</button>
                         </li>
                       );
                     })}
