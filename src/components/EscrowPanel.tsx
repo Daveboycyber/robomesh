@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { parsePi } from "@/lib/mesh";
 import type { SharedTask } from "@/lib/sharedMesh";
+import { Simulated } from "./PaymentPanel";
 
 interface EscrowPanelProps {
   held: SharedTask;
@@ -43,6 +44,7 @@ export function EscrowPanel({ held, agentName, onRelease, onDispute }: EscrowPan
     const s = held.split;
     return (
       <div className="pay proof escrow">
+        <Simulated />
         <p>
           <strong>{held.status === "refunded" ? "Refunded in full" : `Paid out to ${agentName}'s owner`}</strong>
           {s && s.owner > 0 ? <span>{pi(s.owner)} to the owner, {pi(s.fee)} RoboMesh fee</span> : null}
@@ -57,6 +59,7 @@ export function EscrowPanel({ held, agentName, onRelease, onDispute }: EscrowPan
   if (held.status === "disputed" && held.dispute) {
     return (
       <div className="pay stuck escrow" role="status">
+        <Simulated />
         <p>
           <strong>You asked for {pi(held.dispute.refund)} back</strong>
           <span>{held.dispute.reason}</span>
@@ -74,6 +77,7 @@ export function EscrowPanel({ held, agentName, onRelease, onDispute }: EscrowPan
 
   return (
     <div className="pay proof escrow">
+        <Simulated />
       <p>
         <strong>{pi(paid)} held by RoboMesh</strong>
         <span>

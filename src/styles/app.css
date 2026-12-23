@@ -159,3 +159,12 @@
 
 .claim { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--edge); }
 .claim .counter { margin-top: 12px; }
+
+.badge.sim { border-color: #6b4a32; color: #ffb497; }
+.badge.device { border-color: #3d5a45; color: #b7e0c2; }
+.sim-flag { display: block; margin-bottom: 8px; color: #ffb497; font-size: 13px; font-weight: 560; }
+.spend { display: grid; gap: 6px; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 10px; }
+.spend div { display: grid; grid-template-columns: 120px 1fr; gap: 8px; font-size: 14px; }
+.spend dt { color: var(--steel); }
+.spend dd { margin: 0; color: var(--bone); }
+.bid-maker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; color: var(--steel); font-size: 13px; }

@@ -4,7 +4,8 @@ import type { Payment } from "@/lib/useSettlement";
 import type { Agent, Task } from "@/types";
 import type { SharedTask } from "@/lib/sharedMesh";
 import { EscrowPanel } from "./EscrowPanel";
-import { PaymentFailure, PaymentPanel } from "./PaymentPanel";
+import { PaymentFailure, PaymentPanel, Simulated } from "./PaymentPanel";
+import { Kind } from "./Badges";
 import { MachineIcon } from "@/brand/Machines";
 
 interface TaskListProps {
@@ -30,7 +31,7 @@ interface TaskListProps {
   onDispute: (taskId: string, reason: string, refund: number) => void;
 }
 
-const STEPS = ["Bid", "Work", "Check", "Settle"];
+const STEPS = ["Quote", "Work", "Evidence", "Settle"];
 const stepOf = (t: Task) => (isOpen(t) ? 0 : t.status === "verified" ? 2 : t.status === "settled" ? 4 : 1);
 
 export function TaskList({
@@ -111,6 +112,11 @@ export function TaskList({
                 ? `, countered at ${t.counterAmount.toFixed(2)} Pi`
                 : ""}
             </p>
+            <dl className="spend">
+              <div><dt>Who authorizes</dt><dd>You, in your Pi wallet</dd></div>
+              <div><dt>Limit</dt><dd>{(t.counterAmount ?? t.offer ?? t.amount).toFixed(2)} Pi per task</dd></div>
+              <div><dt>Rejected job</dt><dd>{t.awardedTo ? "The agent can give it back, or you dispute and get a refund." : "Cancel it, or award a different bid."}</dd></div>
+            </dl>
 
             {isOpen(t) && (
               <>
@@ -127,6 +133,10 @@ export function TaskList({
                     </p>
                   </div>
                 ) : null}
+                {activeBids.length > 0 && (() => {
+                  const makers = [...new Set(activeBids.map((b) => agents.find((a) => a.id === b.agentId)?.maker).filter(Boolean))];
+                  return makers.length > 1 ? <p className="hint">Bids from {makers.length} manufacturers: {makers.join(", ")}</p> : null;
+                })()}
                 {activeBids.length > 0 && (
                   <ul className="bids">
                     {activeBids.map((bid) => {
@@ -142,6 +152,7 @@ export function TaskList({
                               </strong>
                               <span>{bid.amount.toFixed(2)} Pi, {bid.eta}</span>
                             </div>
+                            {agent ? <span className="bid-maker">{agent.maker} · {agent.role} <Kind agent={agent} /></span> : null}
                             <div className={`bar${bid.amount === lowest ? " best" : ""}`}>
                               <i style={{ width: `${(bid.amount / ceiling) * 100}%` }} />
                             </div>
@@ -258,8 +269,9 @@ export function TaskList({
 
             {t.proof ? (
               <div className="pay proof">
+                <Simulated />
                 <p>
-                  <strong>{t.proof.by === "agent" ? `${agentName(t.awardedTo ?? "")} reported` : "Confirmed by you"}</strong>
+                  <strong>{t.proof.by === "agent" ? `Delivery evidence from ${agentName(t.awardedTo ?? "")}` : "Confirmed by you, not a signed agent report"}</strong>
                   <span>{t.proof.summary}</span>
                   {t.proof.telemetry ? <span>{t.proof.telemetry}</span> : null}
                   {t.proof.digest ? <small title={t.proof.digest}>Report fingerprint {t.proof.digest.slice(0, 12)}</small> : null}

@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { Agent } from "@/types";
 import { MachineIcon } from "@/brand/Machines";
 import { AddAgent, type NewAgent } from "./AddAgent";
-import { Badges } from "./Badges";
+import { Badges, Kind } from "./Badges";
 
 const SUGGESTED_CAPS = [
   "lift",
@@ -98,7 +98,7 @@ export function AgentRegistry({
                 <MachineIcon agent={a} size={68} />
                 <span className="agent-text">
                   <strong>{a.name}</strong>
-                  <span>{a.role}, {a.maker}{a.endpoint || a.shared ? ", live" : ""}</span>
+                  <span>{a.role}, {a.maker} <Kind agent={a} /></span>
                   <span>{a.capabilities.join(", ")}</span>
                 </span>
                 <span className="agent-side">

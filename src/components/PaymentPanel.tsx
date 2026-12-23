@@ -7,7 +7,7 @@ const TEXT: Record<Exclude<Stage, "stuck">, string> = {
   locking: "Locking the amount",
   opening: "Opening the Pi payment",
   approving: "Checking the payment with Pi",
-  wallet: "Confirm the payment in your Pi wallet",
+  wallet: "You authorize this in your Pi wallet",
   confirming: "Pi sent. Confirming it now",
   checking: "Asking Pi about this payment",
 };
@@ -32,6 +32,7 @@ export function PaymentPanel({ payment, onCheck, onStop }: Props) {
   const canStop = !txid && (stuck || (slow && ["opening", "wallet", "signin"].includes(stage)));
   return (
     <div className={`pay${stuck ? " stuck" : ""}`} role="status">
+      <Simulated />
       <p>
         <strong>{stuck ? `Payment of ${payment.amount.toFixed(2)} Pi is not finished` : `${TEXT[stage]}…`}</strong>
         {stuck ? <span>{payment.note}</span> : slow ? (
@@ -59,6 +60,7 @@ export function PaymentPanel({ payment, onCheck, onStop }: Props) {
 export function PaymentFailure({ text, browser }: { text: string; browser?: boolean }) {
   return (
     <div className="pay stuck" role="alert">
+      <Simulated />
       <p><span>{text}</span></p>
       {browser ? <OpenInPi /> : null}
     </div>
@@ -81,4 +83,9 @@ export function OpenInPi() {
       {copied === false ? <code>{PI_BROWSER_URL}</code> : null}
     </div>
   );
+}
+
+/** Wallet review is still pending, so nothing here is a live Pi payment. */
+export function Simulated() {
+  return <span className="sim-flag">Simulated. Wallet approval is pending. This is not a live Pi payment.</span>;
 }
