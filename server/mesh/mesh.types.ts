@@ -94,3 +94,24 @@ export interface Payout {
   note: string | null;
   created: number; updated: number;
 }
+
+
+/** A named place an agent published for others to use. */
+export interface SharedPlace {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  theta?: number | null;
+  publishedBy: string;
+  at: number;
+}
+
+/** A short observation an agent published, optionally tied to a place. */
+export interface SharedObservation {
+  id: string;
+  text: string;
+  placeId?: string | null;
+  publishedBy: string;
+  at: number;
+}

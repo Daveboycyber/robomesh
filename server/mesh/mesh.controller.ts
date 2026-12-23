@@ -5,8 +5,8 @@ import { ZodPipe } from "../common/zod.pipe.js";
 import { PiUid, PiUser, PiUserGuard } from "../pi/pi-user.guard.js";
 import { AgentGuard, Me, SignedBy } from "./agent.guard.js";
 import {
-  actionSchema, agentSchema, answerSchema, bidSchema, claimSchema, failSchema, taskSchema, workSchema,
-  type ActionInput, type AgentInput, type AnswerInput, type BidInput, type ClaimInput, type FailInput, type TaskInput, type WorkInput,
+  actionSchema, agentSchema, answerSchema, bidSchema, claimSchema, failSchema, observationSchema, placeSchema, taskSchema, workSchema,
+  type ActionInput, type AgentInput, type AnswerInput, type BidInput, type ClaimInput, type FailInput, type ObservationInput, type PlaceInput, type TaskInput, type WorkInput,
 } from "./mesh.schemas.js";
 import { MeshService } from "./mesh.service.js";
 import type { SharedAgent, Signed } from "./mesh.types.js";
@@ -95,6 +95,24 @@ export class MeshController {
   }
 
   /** Owners, signed in with Pi: claim an agent with its code, and see what it has earned. */
+  /** An agent publishes a named place others can use. */
+  @Post("places")
+  @HttpCode(200)
+  @Rate("agent", 60, 60)
+  @UseGuards(JsonOnlyGuard, AgentGuard)
+  place(@Body(new ZodPipe(placeSchema)) body: PlaceInput, @Me() me: SharedAgent) {
+    return this.mesh.publishPlace(me, body);
+  }
+
+  /** An agent publishes a short observation, optionally tied to a place. */
+  @Post("observations")
+  @HttpCode(200)
+  @Rate("agent", 60, 60)
+  @UseGuards(JsonOnlyGuard, AgentGuard)
+  observation(@Body(new ZodPipe(observationSchema)) body: ObservationInput, @Me() me: SharedAgent) {
+    return this.mesh.publishObservation(me, body);
+  }
+
   @Post("owners/claim")
   @HttpCode(200)
   @Rate("claim", 10, 600)
