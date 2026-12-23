@@ -117,6 +117,8 @@ export interface Task {
   /** Its id on the shared mesh, and the key that lets this browser change it there */
   shared?: { id: string; key: string };
   createdAt: number;
+  /** Present on the guided example: who authorized the spend, and how it settled. Simulated. */
+  settlement?: { amount: number; physical: number; compute: number; fee: number; refund: number };
 }
 
 export interface LedgerSplit {

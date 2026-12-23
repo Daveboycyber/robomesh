@@ -118,6 +118,29 @@ export function TaskList({
               <div><dt>Rejected job</dt><dd>{t.awardedTo ? "The agent can give it back, or you dispute and get a refund." : "Cancel it, or award a different bid."}</dd></div>
             </dl>
 
+            {t.settlement && activeBids.length > 0 ? (
+              <>
+                <p className="hint">Quotes from {new Set(activeBids.map((b) => agents.find((a) => a.id === b.agentId)?.maker).filter(Boolean)).size} manufacturers</p>
+                <ul className="bids">
+                  {activeBids.map((bid) => {
+                    const agent = agents.find((a) => a.id === bid.agentId);
+                    return (
+                      <li key={`ex-${bid.agentId}`}>
+                        {agent ? <MachineIcon agent={agent} size={46} /> : null}
+                        <div className="bid-main">
+                          <div className="bid-line">
+                            <strong>{agentName(bid.agentId)}{bid.agentId === t.awardedTo ? " · awarded" : ""}</strong>
+                            <span>{bid.amount.toFixed(2)} Pi, {bid.eta}</span>
+                          </div>
+                          {agent ? <span className="bid-maker">{agent.maker} · {agent.role} <Kind agent={agent} /></span> : null}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : null}
+
             {isOpen(t) && (
               <>
                 {waiting.length > 0 ? (
@@ -137,7 +160,7 @@ export function TaskList({
                   const makers = [...new Set(activeBids.map((b) => agents.find((a) => a.id === b.agentId)?.maker).filter(Boolean))];
                   return makers.length > 1 ? <p className="hint">Bids from {makers.length} manufacturers: {makers.join(", ")}</p> : null;
                 })()}
-                {activeBids.length > 0 && (
+                {(isOpen(t) || t.settlement) && activeBids.length > 0 && (
                   <ul className="bids">
                     {activeBids.map((bid) => {
                       const agent = agents.find((a) => a.id === bid.agentId);
@@ -157,9 +180,9 @@ export function TaskList({
                               <i style={{ width: `${(bid.amount / ceiling) * 100}%` }} />
                             </div>
                           </div>
-                          <button type="button" className="btn small" onClick={() => onAward(t.id, bid.agentId)}>
-                            Award
-                          </button>
+                          {isOpen(t) ? (
+                            <button type="button" className="btn small" onClick={() => onAward(t.id, bid.agentId)}>Award</button>
+                          ) : null}
                         </li>
                       );
                     })}
@@ -275,6 +298,17 @@ export function TaskList({
                   <span>{t.proof.summary}</span>
                   {t.proof.telemetry ? <span>{t.proof.telemetry}</span> : null}
                   {t.proof.digest ? <small title={t.proof.digest}>Report fingerprint {t.proof.digest.slice(0, 12)}</small> : null}
+                </p>
+              </div>
+            ) : null}
+            {t.settlement ? (
+              <div className="pay proof">
+                <Simulated />
+                <p>
+                  <strong>You authorized {t.settlement.amount.toFixed(2)} Pi in your Pi wallet</strong>
+                  <span>Simulated. The wallet review is still pending, so this is not a live payment.</span>
+                  <span>{t.settlement.physical.toFixed(2)} Pi physical, {t.settlement.compute.toFixed(2)} Pi compute, {t.settlement.fee.toFixed(2)} Pi fee{t.settlement.refund ? `, ${t.settlement.refund.toFixed(2)} Pi refund` : ""}.</span>
+                  <span>A rejected job is refunded. Cancel before award, or dispute after.</span>
                 </p>
               </div>
             ) : null}
