@@ -10,6 +10,7 @@ import { OpenInPi, PaymentPanel } from "@/components/PaymentPanel";
 import { TaskForm } from "@/components/TaskForm";
 import { TaskList } from "@/components/TaskList";
 import { ContextPanel } from "@/components/ContextPanel";
+import { LearningPanel } from "@/components/LearningPanel";
 import { openMachines } from "@/data/openMachines";
 import { seedAgents, seedLedger, seedTasks } from "@/data/seed";
 import { askForBid, readCard, tellAwarded } from "@/lib/agentLink";
@@ -361,6 +362,7 @@ export default function App() {
               }));
             }}>Run the example</button>
             <ContextPanel places={shared.places} observations={shared.observations} />
+            <LearningPanel samples={shared.learning} />
             <TaskList
               tasks={tasks}
               agents={agents}

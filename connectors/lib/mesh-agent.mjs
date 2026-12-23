@@ -55,6 +55,21 @@ export function meshClient({ site, privateKey }) {
   return { call, setToken: (t) => { token = t; } };
 }
 
+/**
+ * Shared context helpers. A connector can publish places and observations, and read what others published.
+ * Learning samples are recorded automatically when the agent files a signed report.
+ */
+export async function publishPlace(client, place) {
+  return client.call("POST", "/places", place);
+}
+export async function publishObservation(client, observation) {
+  return client.call("POST", "/observations", observation);
+}
+export async function readContext(client) {
+  const mesh = await client.call("GET", "/mesh");
+  return { places: mesh.places ?? [], observations: mesh.observations ?? [], learning: mesh.learning ?? [] };
+}
+
 /** An award signed by RoboMesh really came from it. With no mesh key there is nothing to check. */
 export function awardIsGenuine(task, agentId, meshKey) {
   if (!meshKey) return true;
@@ -79,7 +94,7 @@ export function fitReport({ summary, telemetry, outputHash }) {
  * busy it does not bid, so it never wins a job it cannot start.
  */
 export async function runAgent({
-  card, price, work, answer,
+  card, price, work, answer, context,
   site = process.env.ROBOMESH_URL ?? "https://robomesh.vercel.app",
   keyFile = process.env.AGENT_KEY_FILE ?? `.${card.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.agent.key`,
   everyMs = Number(process.env.POLL_MS) || 3000,
@@ -96,6 +111,9 @@ export async function runAgent({
   if (!joined.agent.badges?.ownerVerified) {
     const { code } = await mesh.call("POST", "/agents/me/claim");
     log(`to be paid for its work: open RoboMesh → Agents, sign in with Pi and enter ${code} (15 minutes)`);
+  }
+  if (typeof context === "function") {
+    try { await context(mesh); } catch (error) { log(`shared context: ${error.message}`); }
   }
 
   const leave = () => mesh.call("DELETE", "/agents/me").catch(() => {});

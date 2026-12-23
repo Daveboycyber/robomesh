@@ -30,7 +30,8 @@ export interface SharedTask {
 }
 export interface SharedPlace { id: string; name: string; x: number; y: number; theta?: number | null; publishedBy: string; at: number }
 export interface SharedObservation { id: string; text: string; placeId?: string | null; publishedBy: string; at: number }
-export type Snapshot = { agents: SharedAgent[]; tasks: SharedTask[]; ledger?: LedgerEntry[]; places?: SharedPlace[]; observations?: SharedObservation[] };
+export interface LearningSample { id: string; taskId: string; title: string; needs: string | null; agentId: string; summary: string; telemetry?: string; outputHash?: string; digest: string; at: number }
+export type Snapshot = { agents: SharedAgent[]; tasks: SharedTask[]; ledger?: LedgerEntry[]; places?: SharedPlace[]; observations?: SharedObservation[]; learning?: LearningSample[] };
 export type Action =
   | { action: "ask"; limit?: number; fresh?: boolean }
   | { action: "award"; agentId: string | null; name: string; amount: number }
