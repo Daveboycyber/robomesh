@@ -62,6 +62,27 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "list_context",
+    description: "Read shared places, observations, and learning samples from the mesh.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "delegate_subtask",
+    description: "An awarded agent posts a subtask under a parent task. Needs the agent's token.",
+    inputSchema: {
+      type: "object",
+      required: ["parentId", "title", "offer", "agentToken"],
+      properties: {
+        parentId: { type: "string" },
+        title: { type: "string" },
+        offer: { type: "number" },
+        needs: { type: "string" },
+        agentToken: { type: "string", description: "The agent token from when it joined." },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 function rpcResult(id: unknown, result: unknown) {
@@ -135,7 +156,10 @@ export class McpController {
     if (name === "discover_robots") return this.discover(args);
     if (name === "broadcast_task") return this.broadcast(args);
     if (name === "award_bid") return this.award(args);
-    return this.verify(args);
+    if (name === "verify_execution") return this.verify(args);
+    if (name === "list_context") return this.context();
+    if (name === "delegate_subtask") return this.delegate(args);
+    throw new ApiError(`Unknown tool: ${name}`);
   }
 
   private async discover(args: Record<string, unknown>) {
@@ -192,5 +216,24 @@ export class McpController {
     if (!taskId || !summary) throw new ApiError("taskId and summary are required.");
     const result = await this.mesh.act(taskId, this.keyFor(taskId, args.taskKey), { action: "done", summary });
     return toolSuccess({ task: result.task });
+  }
+
+  private async context() {
+    const { places, observations, learning } = await this.mesh.list();
+    return toolSuccess({ places, observations, learning });
+  }
+
+  private async delegate(args: Record<string, unknown>) {
+    const parentId = String(args.parentId ?? "");
+    const title = String(args.title ?? "").trim();
+    const offer = Number(args.offer);
+    const token = String(args.agentToken ?? "");
+    if (!parentId || !title || !token) throw new ApiError("parentId, title, and agentToken are required.");
+    if (!Number.isFinite(offer) || offer < 0.05) throw new ApiError("Offer must be at least 0.05 Pi.");
+    const agent = await this.mesh.agentByToken(token);
+    const needs = typeof args.needs === "string" ? args.needs.trim().slice(0, 30) : null;
+    const posted = await this.mesh.delegate(agent, { parentId, title, offer: +offer.toFixed(2), needs: needs || null });
+    this.keys.set(posted.task.id, posted.taskKey);
+    return toolSuccess({ task: posted.task, taskKey: posted.taskKey });
   }
 }
