@@ -47,7 +47,7 @@ test("MCP initialize and tools/list answer JSON-RPC", async () => {
   });
   const tools = await listed.json();
   const names = tools.result.tools.map((t) => t.name);
-  assert.deepEqual(names, ["discover_robots", "broadcast_task", "award_bid", "verify_execution"]);
+  assert.deepEqual(names, ["discover_robots", "broadcast_task", "award_bid", "verify_execution", "list_context", "delegate_subtask"]);
 });
 
 test("MCP broadcast_task posts a task and returns its key", async () => {
