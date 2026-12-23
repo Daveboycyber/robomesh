@@ -9,6 +9,7 @@ import { Kind } from "./Badges";
 import { MachineIcon } from "@/brand/Machines";
 
 interface TaskListProps {
+  sharedTasks?: { id: string; title: string; status: string; parentId?: string | null; delegatedBy?: string | null; award?: { name: string } | null }[];
   tasks: Task[];
   agents: Agent[];
   payment: Payment | null;
@@ -37,6 +38,7 @@ const stepOf = (t: Task) => (isOpen(t) ? 0 : t.status === "verified" ? 2 : t.sta
 export function TaskList({
   tasks,
   agents,
+  sharedTasks = [],
   payment,
   failures,
   payBlocked,
@@ -84,6 +86,7 @@ export function TaskList({
         const ceiling = Math.max(t.amount, ...activeBids.map((b) => b.amount));
         const waiting = t.waiting ?? [];
         const worker = t.awardedTo ? agents.find((a) => a.id === t.awardedTo) : undefined;
+        const subs = t.shared ? sharedTasks.filter((s) => s.parentId === t.shared!.id) : [];
         const gone = t.status === "working" && (!worker || worker.status === "offline");
         const paying = payment?.taskId === t.id ? payment : null;
         const lastRound = t.round >= MAX_ROUNDS;
@@ -351,6 +354,17 @@ export function TaskList({
                 )}
               </>
             )}
+            {subs.length ? (
+              <ul className="subtasks">
+                {subs.map((s) => (
+                  <li key={s.id}>
+                    <span className="hint">Subtask</span> {s.title}
+                    <span className={`state ${s.status}`}>{s.status}</span>
+                    {s.award?.name ? <span className="hint"> {s.award.name}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </li>
         );
       })}

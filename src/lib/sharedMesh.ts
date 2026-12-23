@@ -25,8 +25,12 @@ export interface SharedTask {
   /** The last agent that won it and gave it back */
   failure?: { agentId: string; name: string; reason: string; at: number } | null;
   split?: { fee: number; owner: number; refund: number; feeBps: number; physical?: number; compute?: number } | null;
+  parentId?: string | null;
+  delegatedBy?: string | null;
 }
-export type Snapshot = { agents: SharedAgent[]; tasks: SharedTask[]; ledger?: LedgerEntry[] };
+export interface SharedPlace { id: string; name: string; x: number; y: number; theta?: number | null; publishedBy: string; at: number }
+export interface SharedObservation { id: string; text: string; placeId?: string | null; publishedBy: string; at: number }
+export type Snapshot = { agents: SharedAgent[]; tasks: SharedTask[]; ledger?: LedgerEntry[]; places?: SharedPlace[]; observations?: SharedObservation[] };
 export type Action =
   | { action: "ask"; limit?: number; fresh?: boolean }
   | { action: "award"; agentId: string | null; name: string; amount: number }
