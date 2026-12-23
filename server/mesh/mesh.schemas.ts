@@ -32,6 +32,13 @@ export const workSchema = z.object({
   taskId: id, summary: line("Summary", 160), telemetry: line("Telemetry", 200).optional(), outputHash: line("Output hash", 128).optional(),
 });
 export const taskSchema = z.object({ title: line("Task title", 80), requester: line("Requester", 40), offer: price, needs: capability.nullish() });
+/** An agent that won a task posts a subtask under it. */
+export const subtaskSchema = z.object({
+  parentId: id,
+  title: line("Task title", 80),
+  offer: price,
+  needs: capability.nullish(),
+});
 export const actionSchema = z.discriminatedUnion("action", [
   /** A new round. `limit` is the most the operator will pay; `fresh` clears the old bids. */
   z.object({ action: z.literal("ask"), limit: price.nullish(), fresh: z.boolean().optional() }),
@@ -48,6 +55,7 @@ export type AgentInput = z.infer<typeof agentSchema>;
 export type BidInput = z.infer<typeof bidSchema>;
 export type WorkInput = z.infer<typeof workSchema>;
 export type TaskInput = z.infer<typeof taskSchema>;
+export type SubtaskInput = z.infer<typeof subtaskSchema>;
 export type ActionInput = z.infer<typeof actionSchema>;
 export type AnswerInput = z.infer<typeof answerSchema>;
 export type ClaimInput = z.infer<typeof claimSchema>;
