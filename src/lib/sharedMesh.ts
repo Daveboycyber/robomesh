@@ -9,6 +9,7 @@ import type { Demo } from "./storage";
 
 interface SharedAgent {
   id: string; name: string; maker: string; role: string; capabilities: string[]; online: boolean;
+  kind?: Agent["kind"];
   reputation?: { score: number | null; jobs: number };
   badges?: { signed: boolean; ownerVerified: boolean; makerVerified: boolean };
 }
@@ -21,7 +22,7 @@ export interface SharedTask {
   escrow?: { amount: number; txid: string | null; paidAt: number } | null;
   releaseAt?: number | null;
   dispute?: { reason: string; refund: number; at: number; answer: { text: string; at: number } | null } | null;
-  resolution?: { refund: number; by: "agent" | "admin" | "operator" | "timeout" | "failed"; at: number } | null;
+  resolution?: { refund: number; by: "agent" | "admin" | "operator" | "timeout" | "failed" | "unproven"; at: number } | null;
   /** The last agent that won it and gave it back */
   failure?: { agentId: string; name: string; reason: string; at: number } | null;
   split?: { fee: number; owner: number; refund: number; feeBps: number; physical?: number; compute?: number } | null;
@@ -60,8 +61,9 @@ export function absorb(demo: Demo, news: Snapshot): Demo {
       const online = there?.online ?? false;
       const status = !online ? "offline" : a.status === "offline" ? "idle" : a.status;
       const record = there ? recordOf(there) : a.record;
-      const same = status === a.status && JSON.stringify(record) === JSON.stringify(a.record);
-      return same ? a : { ...a, status, record };
+      const kind = there ? there.kind : a.kind;
+      const same = status === a.status && kind === a.kind && JSON.stringify(record) === JSON.stringify(a.record);
+      return same ? a : { ...a, status, record, kind };
     });
   for (const there of news.agents) {
     const { online, reputation: _, badges: __, ...card } = there;
@@ -99,6 +101,10 @@ function absorbTask(task: Task, s: SharedTask, agents: Agent[]): Task {
   }
   if (task.status === "working" && s.status === "verified" && s.proof) {
     return { ...task, status: "verified", proof: s.proof, history: [...task.history, says("done", `${name(task.awardedTo ?? "")} reported the job done`, task.round)] };
+  }
+  if (task.status === "verified" && !task.settlement && task.proof?.by === "operator" && s.proof?.by === "agent") {
+    // The agent's own report arrived after we confirmed the work ourselves: it is the stronger one.
+    return { ...task, proof: s.proof, history: [...task.history, says("done", `${name(task.awardedTo ?? "")} sent its own report`, task.round)] };
   }
   if ((task.status !== "open" && task.status !== "negotiating") || s.status !== "open") return task;
   const known = (id: string) => Math.max(0, ...task.bids.filter((b) => b.agentId === id).map((b) => b.at ?? 0));

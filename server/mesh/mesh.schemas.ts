@@ -17,6 +17,8 @@ export const agentSchema = z.object({
     .transform((list) => [...new Set(list)]),
   /** Optional. With it the agent keeps its id and record, and must sign every call. */
   publicKey: z.string({ error: PUBLIC_KEY }).regex(/^[A-Za-z0-9_-]{43}$/, PUBLIC_KEY).optional(),
+  /** Optional: whether a real machine, a simulated one or software is behind this agent. */
+  kind: z.enum(["device", "simulator", "software"], { error: "Kind must be device, simulator or software." }).optional(),
 });
 const REFUND = "Refund must be from 0.01 Pi up to the amount paid.";
 const refund = z.number({ error: REFUND }).min(0, REFUND).max(10000, REFUND).transform((n) => +n.toFixed(2));

@@ -45,6 +45,7 @@ async function call(path, body, { method = "POST", auth = "Bearer good", type = 
 
 beforeEach(() => {
   process.env.PI_NETWORK_API_KEY = KEY;
+  process.env.PAYMENTS_LIVE = "true";
   calls = []; fail = {};
   const memo = "RoboMesh settlement: Carry crate 9";
   const lock = { intentId: "i1", issuedAt: Date.now(), amount: "0.82", memo, uid: "u1" };
@@ -61,6 +62,15 @@ test("locks an amount, and refuses bad ones", async () => {
   for (const amount of [0, -1, "abc", "", null, true, [1], 10001, 1e-9]) {
     assert.equal((await call("settlement", { title: "Carry", awardedAgent: "Kite-3", amount })).ok, false);
   }
+});
+
+test("no payment can start while live payments are off", async () => {
+  delete process.env.PAYMENTS_LIVE;
+  const out = await call("settlement", { title: "Carry", awardedAgent: "Kite-3", amount: 1 });
+  assert.equal(out.code, "config");
+  assert.match(out.error, /approval is pending/);
+  assert.equal((await call("readiness", undefined, { method: "GET" })).paymentsLive, false);
+  assert.equal((await call("approve", { paymentId: "p" })).ok, true, "one already open can still finish");
 });
 
 test("a missing server key is reported as config, without a retry", async () => {

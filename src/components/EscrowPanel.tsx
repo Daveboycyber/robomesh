@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { parsePi } from "@/lib/mesh";
 import type { SharedTask } from "@/lib/sharedMesh";
-import { Simulated } from "./PaymentPanel";
+import { Live } from "./PaymentPanel";
 
 interface EscrowPanelProps {
   held: SharedTask;
@@ -44,13 +44,13 @@ export function EscrowPanel({ held, agentName, onRelease, onDispute }: EscrowPan
     const s = held.split;
     return (
       <div className="pay proof escrow">
-        <Simulated />
+        <Live />
         <p>
           <strong>{held.status === "refunded" ? "Refunded in full" : `Paid out to ${agentName}'s owner`}</strong>
           {s && s.owner > 0 ? <span>{pi(s.owner)} to the owner, {pi(s.fee)} RoboMesh fee</span> : null}
           {s && s.owner > 0 && s.physical != null && s.compute != null ? <span>{pi(s.physical)} physical, {pi(s.compute)} compute</span> : null}
           {s && s.refund > 0 ? <span>{pi(s.refund)} back to you</span> : null}
-          {held.resolution ? <small>{{ agent: `${agentName} accepted the refund`, admin: "Decided by RoboMesh", operator: "You accepted the work", timeout: "Nobody disputed it in time", failed: `${agentName} could not do the job` }[held.resolution.by]}</small> : null}
+          {held.resolution ? <small>{{ agent: `${agentName} accepted the refund`, admin: "Decided by RoboMesh", operator: "You accepted the work", timeout: "Nobody disputed it in time", failed: `${agentName} could not do the job`, unproven: `${agentName} never sent a signed report` }[held.resolution.by]}</small> : null}
         </p>
       </div>
     );
@@ -59,7 +59,7 @@ export function EscrowPanel({ held, agentName, onRelease, onDispute }: EscrowPan
   if (held.status === "disputed" && held.dispute) {
     return (
       <div className="pay stuck escrow" role="status">
-        <Simulated />
+        <Live />
         <p>
           <strong>You asked for {pi(held.dispute.refund)} back</strong>
           <span>{held.dispute.reason}</span>
@@ -75,19 +75,22 @@ export function EscrowPanel({ held, agentName, onRelease, onDispute }: EscrowPan
     );
   }
 
+  // Only the agent's signed report can release money.
+  const unproven = held.status === "verified" && !held.proof?.signatureVerified;
   return (
     <div className="pay proof escrow">
-        <Simulated />
+      <Live />
       <p>
         <strong>{pi(paid)} held by RoboMesh</strong>
         <span>
-          {held.releaseAt ? `It goes to ${agentName}'s owner on ${when(held.releaseAt)} unless you dispute the work.`
+          {unproven && held.releaseAt ? `${agentName} has not sent a signed report. If it does not by ${when(held.releaseAt)}, you get your Pi back.`
+            : held.releaseAt ? `It goes to ${agentName}'s owner on ${when(held.releaseAt)} unless you dispute the work.`
             : `It goes to ${agentName}'s owner once the work is reported and you accept it.`}
         </span>
       </p>
       {held.status === "verified" ? (
         <div className="task-actions">
-          <button type="button" className="btn small" onClick={onRelease}>Accept and pay now</button>
+          {unproven ? null : <button type="button" className="btn small" onClick={onRelease}>Accept and pay now</button>}
           <button type="button" className="btn small plain" aria-expanded={open} onClick={() => { setOpen(!open); setError(""); setRefund(paid.toFixed(2)); }}>
             Dispute
           </button>

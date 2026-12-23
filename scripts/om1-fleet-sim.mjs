@@ -91,7 +91,7 @@ async function main() {
   console.log(`Starting OM1-style fleet simulator against ${opts.baseUrl}`);
 
   await Promise.all(FLEET.map((bot) => runAgent({
-    card: { name: bot.name, maker: bot.maker, role: bot.role, capabilities: bot.capabilities, eta: bot.eta },
+    card: { name: bot.name, maker: bot.maker, role: bot.role, capabilities: bot.capabilities, eta: bot.eta, kind: "simulator" },
     site: opts.baseUrl,
     keyFile: join(dir, `${bot.name.toLowerCase()}.agent.key`),
     everyMs: opts.pollMs,

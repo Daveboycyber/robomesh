@@ -19,7 +19,8 @@ import { SANDBOX } from "@/lib/pi";
 import { checkReadiness } from "@/lib/settle";
 import type { Action } from "@/lib/sharedMesh";
 import { loadDemo, saveDemo, type Demo } from "@/lib/storage";
-import { guidedExample } from "@/lib/example";
+import * as simulate from "@/lib/simulate";
+import { guidedExample, withBidders } from "@/lib/example";
 import { useSettlement } from "@/lib/useSettlement";
 import { useSharedMesh } from "@/lib/useSharedMesh";
 import type { Agent, Operator, Task } from "@/types";
@@ -44,6 +45,8 @@ export default function App() {
   const [service, setService] = useState<"checking" | "ready" | "nokey" | "down">("checking");
 
   const [sharing, setSharing] = useState(false);
+  /** Real Pi payments are on. Until the app wallet is approved they are off, and settling is simulated. */
+  const [live, setLive] = useState(false);
 
   useEffect(() => saveDemo(demo), [demo]);
 
@@ -58,7 +61,7 @@ export default function App() {
   const checkService = useCallback(async () => {
     setService("checking");
     const result = await checkReadiness();
-    if (result.ok) setSharing(!!result.sharedMesh);
+    if (result.ok) { setSharing(!!result.sharedMesh); setLive(!!result.paymentsLive); }
     setService(result.ok ? (result.apiKeyConfigured ? "ready" : "nokey") : "down");
   }, []);
   useEffect(() => {
@@ -229,11 +232,33 @@ export default function App() {
     : !mesh.matching(agents, selected.id, need).length
       ? need ? `No other agent can do “${need}”. Clear the capability filter or add one.` : "Add another agent first, so there is someone to ask."
       : undefined;
-  const payBlocked = !online ? "You are offline. Reconnect to settle."
-    : service === "nokey" ? "Payments are not set up on this server yet." : undefined;
+  const workerOf = (t: Task) => agents.find((a) => a.id === t.awardedTo);
+  /** No Pi moves for a simulated agent, or for anyone while live payments are off. */
+  const simulates = (t: Task) => {
+    const worker = workerOf(t);
+    return !worker || !mesh.isLive(worker) || (!live && (service === "ready" || service === "nokey"));
+  };
+  const payBlocked = (t: Task) => !online ? "You are offline. Reconnect to settle."
+    : service === "checking" || service === "down" ? "The payment service is not answering right now."
+    : service === "nokey" ? "Payments are not set up on this server yet."
+    : workerOf(t)?.shared && !t.proof?.signatureVerified ? "Only work with the agent's own signed report can be paid." : undefined;
+  async function runSimulated(id: string, step: "report" | "authorize" | "accept" | "reject") {
+    if (step === "report") {
+      await move(id, (next) => ({ action: "done", summary: next.proof!.summary }), simulate.report);
+      return;
+    }
+    if (step === "authorize") return changeTask(id, simulate.authorize);
+    change((d) => {
+      const task = d.tasks.find((t) => t.id === id);
+      const next = task && simulate.close(task, step === "accept");
+      const line = next && simulate.ledgerLine(next, d.agents.find((a) => a.id === next.awardedTo)?.name ?? "An agent");
+      if (!next || !line) return d;
+      return { ...d, tasks: d.tasks.map((t) => (t.id === id ? next : t)), ledger: [line, ...d.ledger.filter((l) => l.id !== line.id)] };
+    });
+  }
 
   const elsewhere = sharing ? shared.tasks.filter((t) => t.status === "open" && !tasks.some((m) => m.shared?.id === t.id)).slice(0, 5) : [];
-  const openTasks = tasks.filter((t) => t.status !== "settled" && t.status !== "cancelled").length;
+  const openTasks = tasks.filter((t) => !["settled", "refunded", "cancelled"].includes(t.status)).length;
   const tabs: { id: Tab; label: string }[] = [
     { id: "mesh", label: "Mesh" },
     { id: "tasks", label: openTasks ? `Tasks (${openTasks})` : "Tasks" },
@@ -352,15 +377,11 @@ export default function App() {
 
           <section className="panel" data-panel="tasks">
             <h2>Tasks</h2>
-            <p className="hint">One task, three manufacturers, from a quote to a simulated settlement.</p>
+            <p className="hint">Follow one task yourself: quotes from three manufacturers, delivery evidence, your approval, then accept or reject the work. No Pi moves.</p>
             <button type="button" className="btn small" onClick={() => {
-              const { task, ledger } = guidedExample();
-              change((d) => ({
-                ...d,
-                tasks: [task, ...d.tasks.filter((x) => x.id !== "example")],
-                ledger: [ledger, ...d.ledger.filter((x) => x.id !== "example-ledger")],
-              }));
-            }}>Run the example</button>
+              const task = guidedExample();
+              change((d) => ({ ...d, agents: withBidders(d.agents), tasks: [task, ...d.tasks.filter((x) => x.id !== task.id)] }));
+            }}>{tasks.some((t) => t.id === "example") ? "Restart the example" : "Run the example"}</button>
             <ContextPanel places={shared.places} observations={shared.observations} />
             <LearningPanel samples={shared.learning} />
             <TaskList
@@ -370,6 +391,9 @@ export default function App() {
               payment={payment}
               failures={settlement.failures}
               payBlocked={payBlocked}
+              simulates={simulates}
+              onSimulate={(id, step) => void runSimulated(id, step)}
+              username={operator?.username}
               onAward={(id, agentId) => void award(id, agentId)}
               onSettle={(id) => {
                 const task = tasks.find((t) => t.id === id);
@@ -404,7 +428,7 @@ export default function App() {
             <h2>Ledger</h2>
             <p className="hint">
               {service === "down" ? "The payment service is not answering right now. "
-                : service === "nokey" ? "Payments are not set up on this server yet, so tasks cannot be settled. "
+                : !live ? "Live Pi payments are off while wallet approval is pending. Settling is simulated and no Pi moves."
                 : "Settling pays the awarded bid from your Pi wallet to RoboMesh, inside Pi Browser."}
               {service === "down" ? <button type="button" className="link" onClick={() => void checkService()}>Check again</button> : null}
             </p>

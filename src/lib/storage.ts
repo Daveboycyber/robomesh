@@ -33,7 +33,9 @@ export function loadDemo(): Demo | null {
     && d.agents.every((a) => a?.id && a.name && Array.isArray(a.capabilities))
     && d.tasks.every((t) => t?.id && typeof t.amount === "number" && Array.isArray(t.bids) && Array.isArray(t.history))
     && d.ledger.every((l) => l?.id && typeof l.pi === "number" && typeof l.at === "number");
-  return ok ? d : null;
+  if (!ok) return null;
+  // Saved before simulated entries were marked: without a transaction, only the shared mesh's are real.
+  return { ...d, ledger: d.ledger.map((l) => (l.txid || l.simulated || l.id.startsWith("le_") ? l : { ...l, simulated: true })) };
 }
 export const saveDemo = (demo: Demo | null) => write(DEMO, demo);
 

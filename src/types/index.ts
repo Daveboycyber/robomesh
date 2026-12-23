@@ -6,6 +6,7 @@ export type TaskStatus =
   | "working"
   | "verified"
   | "settled"
+  | "refunded"
   | "cancelled";
 
 export interface Agent {
@@ -22,6 +23,8 @@ export interface Agent {
   look?: "mover" | "drone" | "courier" | "arm" | "crane" | "rover" | "disc" | "agent" | "unit";
   /** Web address of a real agent. Without one the agent is simulated. */
   endpoint?: string;
+  /** What a connected agent says it is. Not checked. */
+  kind?: "device" | "simulator" | "software";
   /** Joined through the shared mesh and bids for itself */
   shared?: boolean;
   /** Open-source project this simulated agent is modelled on */
@@ -56,6 +59,7 @@ export type NegotiationEventType =
   | "revise"
   | "award"
   | "done"
+  | "pay"
   | "cancel"
   | "silent"
   | "offline";
@@ -86,6 +90,10 @@ export interface Proof {
   digest?: string;
   at: number;
   by: "agent" | "operator";
+  /** RoboMesh checked the agent's signature on it */
+  signatureVerified?: boolean;
+  /** Written here for a simulated agent */
+  simulated?: boolean;
 }
 
 export interface Task {
@@ -115,8 +123,8 @@ export interface Task {
   /** Its id on the shared mesh, and the key that lets this browser change it there */
   shared?: { id: string; key: string };
   createdAt: number;
-  /** Present on the guided example: who authorized the spend, and how it settled. Simulated. */
-  settlement?: { amount: number; physical: number; compute: number; fee: number; refund: number };
+  /** A simulated payment: held once authorized, then paid out or refunded. No Pi moves. */
+  settlement?: { state: "held" | "paid" | "refunded"; amount: number; physical: number; compute: number; fee: number; refund: number };
 }
 
 export interface LedgerSplit {
@@ -134,6 +142,8 @@ export interface LedgerEntry {
   taskId?: string;
   /** Pi transaction, once paid */
   txid?: string;
+  /** No Pi moved for this */
+  simulated?: boolean;
   /** Physical, compute, fee and refund, when this came from the shared mesh */
   splits?: LedgerSplit[];
 }

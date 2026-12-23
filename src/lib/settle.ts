@@ -46,7 +46,7 @@ export async function withRetry<T extends { ok: true }>(call: () => Promise<T | 
 }
 
 export const checkReadiness = () =>
-  request<{ ok: true; apiKeyConfigured: boolean; sharedMesh?: boolean }>("/api/readiness", undefined, 8000);
+  request<{ ok: true; apiKeyConfigured: boolean; sharedMesh?: boolean; paymentsLive?: boolean }>("/api/readiness", undefined, 8000);
 
 export const lockSettlement = (input: { title: string; amount: number; awardedAgent: string; task?: { id: string; key: string } }, accessToken: string) =>
   request<SettlementLock>("/api/settlement", input, 15000, accessToken);

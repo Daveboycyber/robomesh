@@ -162,7 +162,9 @@
 
 .badge.sim { border-color: #6b4a32; color: #ffb497; }
 .badge.device { border-color: #3d5a45; color: #b7e0c2; }
-.sim-flag { display: block; margin-bottom: 8px; color: #ffb497; font-size: 13px; font-weight: 560; }
+.sim-flag, .pay .sim-flag { display: block; margin-bottom: 8px; color: #ffb497; font-size: 13px; font-weight: 560; }
+.live-flag, .pay .live-flag { display: block; margin-bottom: 8px; color: #b7e0c2; font-size: 13px; font-weight: 560; }
+.ledger .sim-flag { margin: 2px 0 0; }
 .spend { display: grid; gap: 6px; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 10px; }
 .spend div { display: grid; grid-template-columns: 120px 1fr; gap: 8px; font-size: 14px; }
 .spend dt { color: var(--steel); }

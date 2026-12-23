@@ -64,7 +64,7 @@ async function call(url: string, body: unknown, timeoutMs: number): Promise<Reco
 
 const why = (error: unknown) => (error instanceof Error ? error.message : "could not be reached");
 
-export type Card = Pick<Agent, "name" | "maker" | "role" | "capabilities">;
+export type Card = Pick<Agent, "name" | "maker" | "role" | "capabilities" | "kind">;
 
 /** Read an agent's card. Also used as its heartbeat. */
 export async function readCard(url: string, timeoutMs = 6000): Promise<{ card: Card } | { error: string }> {
@@ -79,6 +79,7 @@ export async function readCard(url: string, timeoutMs = 6000): Promise<{ card: C
       card: {
         name, maker: word(data.maker, 40) || "Unknown maker", role: word(data.role, 40) || "Agent",
         capabilities: capabilities.length ? capabilities : ["general"],
+        kind: (["device", "simulator", "software"] as const).find((k) => k === data.kind),
       },
     };
   } catch (error) {

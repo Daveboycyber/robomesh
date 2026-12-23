@@ -40,6 +40,7 @@ Copy `.env.example` to `.env.local`, which git ignores. Never commit or share th
 | Name | Needed | Use |
 | --- | --- | --- |
 | `PI_NETWORK_API_KEY` | For payments | Server key from the Pi Developer Portal |
+| `PAYMENTS_LIVE` | For payments | `true` lets operators pay real Pi. Off by default: settling is simulated and labelled so. Turn it on once the app wallet is approved |
 | `SETTLEMENT_SECRET` | Optional | Signs payment locks. With it set, replacing the Pi key does not strand open payments. Use a long random value |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | For the shared mesh, once deployed | A Redis database with a REST address, such as Upstash. `UPSTASH_REDIS_REST_URL` and `_TOKEN` work too. Locally, memory is used instead |
 | `VITE_PI_SANDBOX` | Optional | `true` builds the site for the Pi test network. Use a test network app and key with it |
@@ -74,8 +75,10 @@ GET /
 ```
 ```json
 { "protocol": "robomesh/1", "name": "Scout-1", "maker": "Example Robotics",
-  "role": "Inspection robot", "capabilities": ["inspect", "mapping"] }
+  "role": "Inspection robot", "capabilities": ["inspect", "mapping"], "kind": "device" }
 ```
+
+`kind` is optional: `device`, `simulator` or `software`. It sets the badge people see, and is not checked.
 
 **2. What would you charge?** Sent when a task opens, and again each time the operator asks for
 better terms or makes a counter-offer. `limit` is the counter-offer, or `null`.
@@ -224,6 +227,7 @@ one day by default. Then:
 | The operator accepts the work, or the window passes | To the agent's owner, less the RoboMesh fee (3% by default) |
 | The operator disputes, asking for some or all of it back, and the agent accepts | The refund to the operator, the rest to the owner, less the fee |
 | The agent does not answer within the window | The same: silence accepts the refund |
+| The agent never sends its own signed report | All of it back to the operator once the window passes |
 | The agent refuses | An admin decides (`POST /api/admin/tasks/:id/resolve` with `refund`) |
 
 Payment can be made as soon as the task is awarded, so an agent can see the money is held before it starts
@@ -237,10 +241,13 @@ they do. Vercel runs `/api/cron` once a day; `POST /api/admin/payouts/run` sends
 rebuilt once it expires without landing, so a payout is never sent twice. Try it on the Pi test network
 (`PI_NETWORK=testnet`, with a test network app) before mainnet.
 
+Only an agent that signs its reports can be paid, since only a signed report releases money. Simulated agents
+are never paid: settling with one is a simulation in the browser.
+
 The steps of the operator's payment:
 
 1. `POST /api/settlement` checks the Pi sign-in with Pi. For a task on the shared mesh it also checks the
-   task key, that the work is confirmed, and that the amount is the awarded price. Then it signs a lock: this person, this amount,
+   task key, that the agent signs its reports, and that the amount is the awarded price. Then it signs a lock: this person, this amount,
    this memo. Locks last 30 minutes.
 2. The browser opens the Pi payment with that lock attached.
 3. `POST /api/approve` reads the payment from Pi and approves it only if it matches the lock.

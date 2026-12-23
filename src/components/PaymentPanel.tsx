@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { PI_BROWSER_URL } from "@/lib/pi";
+import { PI_BROWSER_URL, SANDBOX } from "@/lib/pi";
 import type { Payment, Stage } from "@/lib/useSettlement";
 
 const TEXT: Record<Exclude<Stage, "stuck">, string> = {
@@ -32,7 +32,7 @@ export function PaymentPanel({ payment, onCheck, onStop }: Props) {
   const canStop = !txid && (stuck || (slow && ["opening", "wallet", "signin"].includes(stage)));
   return (
     <div className={`pay${stuck ? " stuck" : ""}`} role="status">
-      <Simulated />
+      <Live />
       <p>
         <strong>{stuck ? `Payment of ${payment.amount.toFixed(2)} Pi is not finished` : `${TEXT[stage]}…`}</strong>
         {stuck ? <span>{payment.note}</span> : slow ? (
@@ -60,7 +60,6 @@ export function PaymentPanel({ payment, onCheck, onStop }: Props) {
 export function PaymentFailure({ text, browser }: { text: string; browser?: boolean }) {
   return (
     <div className="pay stuck" role="alert">
-      <Simulated />
       <p><span>{text}</span></p>
       {browser ? <OpenInPi /> : null}
     </div>
@@ -85,7 +84,12 @@ export function OpenInPi() {
   );
 }
 
-/** Wallet review is still pending, so nothing here is a live Pi payment. */
+/** For anything that looks like a payment while no Pi moves. */
 export function Simulated() {
-  return <span className="sim-flag">Simulated. Wallet approval is pending. This is not a live Pi payment.</span>;
+  return <span className="sim-flag">Simulated. This is not a live Pi payment.</span>;
+}
+
+/** For payments that Pi really handles. */
+export function Live() {
+  return <span className="live-flag">{SANDBOX ? "Pi test network. Only test Pi moves." : "Live Pi payment. Real Pi moves."}</span>;
 }
