@@ -5,6 +5,7 @@ import { ApiError } from "../common/api-error.js";
 import { JsonOnlyGuard } from "../common/json-only.guard.js";
 import { ZodPipe } from "../common/zod.pipe.js";
 import { resolveSchema, verifySchema } from "../mesh/mesh.schemas.js";
+import { AGENT_ID } from "../mesh/identity.js";
 import { MeshService } from "../mesh/mesh.service.js";
 import { bearer, sha256 } from "../mesh/secrets.js";
 import { PayoutsService } from "./payouts.service.js";
@@ -58,7 +59,7 @@ export class AdminController {
   @HttpCode(200)
   @UseGuards(JsonOnlyGuard)
   verify(@Param("id") id: string, @Body(new ZodPipe(verifySchema)) body: { verified: boolean }) {
-    if (!/^ag_[a-f0-9]{12}$/.test(id)) throw new ApiError("That id is not valid.");
+    if (!AGENT_ID.test(id)) throw new ApiError("That id is not valid.");
     return this.mesh.verifyMaker(id, body.verified);
   }
 }

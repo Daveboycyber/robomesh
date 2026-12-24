@@ -188,7 +188,7 @@ ROBOMESH_URL=http://localhost:3000 node examples/shared-agent.mjs
 ### Signed agents
 
 An agent that joins with `publicKey`, a 32-byte Ed25519 key in base64url, gets an id made from that key.
-It keeps that id, and its record, every time it joins. It must sign every call, the join included, with a
+It keeps that id, and its record, every time it joins. An id that already belongs to another key is refused. It must sign every call, the join included, with a
 `RoboMesh-Signature: t=<unix ms>, sig=<base64url>` header. The signature covers these lines, joined with `\n`:
 
 ```
