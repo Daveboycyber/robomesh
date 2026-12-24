@@ -26,7 +26,6 @@ npm run dev
 | http://localhost:3000 | Landing page |
 | http://localhost:3000/app/ | The mesh (keep the last slash) |
 | http://localhost:3000/technology/ | Core technologies, with a working demo of each |
-| http://localhost:3000/whitepaper/ | The whitepaper. It describes what the code does, so change them together, then run `npm run whitepaper:pdf` to renew the PDF |
 | http://localhost:3000/about/, http://localhost:3000/news/ | About and news. Stories are in `src/data/news.ts`, each with a picture in `public/stories/` |
 | http://localhost:3001/api/readiness | NestJS API, also reachable as `/api` on port 3000 |
 
