@@ -27,8 +27,16 @@ const PKCS8_ED25519 = Buffer.from("302e020100300506032b657004220420", "hex");
 
 const isPublicKey = (key: string) => PUBLIC_KEY.test(key);
 
-/** The id an agent with this key always has, so its record and its reputation follow the key. */
-export const agentIdFor = (publicKey: string) => `ag_${sha256(`robomesh-agent:${publicKey}`).slice(0, 12)}`;
+const idOf = (publicKey: string, length: number) => `ag_${sha256(`robomesh-agent:${publicKey}`).slice(0, length)}`;
+/**
+ * The id an agent with this key always has, so its record and its reputation follow the key. 128 bits
+ * of the hash, so nobody can search for a key that lands on someone else's id.
+ */
+export const agentIdFor = (publicKey: string) => idOf(publicKey, 32);
+/** Ids were 48 bits at first. An agent known by one keeps it, as long as the stored key is the same. */
+export const oldAgentIdFor = (publicKey: string) => idOf(publicKey, 12);
+/** Any agent's id: a short one (no key, or an early agent) or a long one. */
+export const AGENT_ID = /^ag_(?:[a-f0-9]{12}|[a-f0-9]{32})$/;
 
 export function publicKeyObject(publicKey: string): KeyObject {
   if (!isPublicKey(publicKey)) throw new ApiError("The public key must be a 32-byte Ed25519 key in base64url.");
