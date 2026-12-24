@@ -13,8 +13,12 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
-      // Two pages: the landing page at / and the mesh itself at /app/
-      input: { landing: here("./index.html"), app: here("./app/index.html") },
+      // The landing page at /, the mesh itself at /app/, and the pages around them.
+      input: {
+        landing: here("./index.html"), app: here("./app/index.html"),
+        about: here("./about/index.html"), news: here("./news/index.html"),
+        technology: here("./technology/index.html"), whitepaper: here("./whitepaper/index.html"),
+      },
     },
   },
   server: {

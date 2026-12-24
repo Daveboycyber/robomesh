@@ -3,7 +3,7 @@
  *
  *   node examples/agent.mjs
  *
- * Then, in RoboMesh: Agents > Add an agent > Connect yours > http://localhost:4000
+ * Then, in RoboMesh: Robots > Add a robot or agent > Connect yours > http://localhost:4000
  *
  * To put a real robot on the mesh, keep the web part and replace price() and start() with calls
  * to your robot: a ROS 2 action, a LeRobot script, a drone SDK, or an AI agent.

@@ -8,7 +8,7 @@ const pi = (n: number) => `${+n.toFixed(7)} Pi`;
 
 export function Ledger({ entries }: LedgerProps) {
   if (entries.length === 0) {
-    return <p className="empty">Nothing settled yet. Settled tasks are listed here.</p>;
+    return <p className="empty">Nothing here yet. Finished and paid jobs are listed here.</p>;
   }
 
   return (

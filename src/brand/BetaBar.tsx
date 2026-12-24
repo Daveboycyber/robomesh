@@ -26,7 +26,7 @@ export function BetaBar() {
 
   return (
     <aside className="beta" aria-label="Announcement">
-      <a href="/#status">
+      <a href="/news/#clear-settling">
         <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" className="beta-spark">
           <path d="M8 1v14M1.9 4.5l12.2 7M1.9 11.5l12.2-7" />
         </svg>

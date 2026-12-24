@@ -1,6 +1,10 @@
 import type { Agent, Task } from "@/types";
 import { repoUrl } from "@/data/openMachines";
-import { Scene, type SceneLink } from "@/brand/Scene";
+import { skillName } from "@/lib/skills";
+import type { SceneLink } from "@/brand/Scene";
+import { Kind } from "./Badges";
+import { MeshMap } from "./MeshMap";
+import { RobotPic } from "./RobotPic";
 
 interface MeshViewProps {
   agents: Agent[];
@@ -10,7 +14,11 @@ interface MeshViewProps {
   onSelect: (id: string) => void;
   onPower: (id: string, online: boolean) => void;
   onRemove: (id: string) => void;
+  /** Start a job that this agent needs help with */
+  onPost: (id: string) => void;
 }
+
+const DOING: Record<Agent["status"], string> = { idle: "Free", negotiating: "Naming a price", working: "On a job", offline: "Switched off" };
 
 /** Links come from the tasks themselves: live bids, then the awarded agent. */
 function taskLinks(agents: Agent[], tasks: Task[]): SceneLink[] {
@@ -30,35 +38,44 @@ function taskLinks(agents: Agent[], tasks: Task[]): SceneLink[] {
   return [...links.values()];
 }
 
-export function MeshView({ agents, tasks, capabilityFilter, selectedId, onSelect, onPower, onRemove }: MeshViewProps) {
+export function MeshView({ agents, tasks, capabilityFilter, selectedId, onSelect, onPower, onRemove, onPost }: MeshViewProps) {
   const selected = agents.find((a) => a.id === selectedId) ?? agents[0];
   const q = capabilityFilter.trim().toLowerCase();
   const matches = (a: Agent) => a.capabilities.some((c) => c.toLowerCase().includes(q));
   const filtering = q !== "" && agents.some(matches);
+  const off = selected?.status === "offline";
 
   return (
     <>
-      <Scene
-        agents={agents}
-        links={taskLinks(agents, tasks)}
-        label="Agents on the mesh. Select one to post a task from it."
-        selectedId={selectedId}
-        onSelect={onSelect}
-        dimmed={(a) => a.status === "offline" || (filtering && !matches(a))}
-        tag={(a) => (a.status === "idle" ? null : <span className="node-tag quiet">{a.status}</span>)}
-      />
+      <div className="map-wrap">
+        <MeshMap
+          agents={agents}
+          links={taskLinks(agents, tasks)}
+          selectedId={selectedId}
+          onSelect={onSelect}
+          dimmed={(a) => a.status === "offline" || (filtering && !matches(a))}
+          tag={(a) => (a.status === "idle" ? null : <span className={`spot-tag ${a.status}`}>{DOING[a.status]}</span>)}
+        />
+        <ul className="key" aria-label="What the map shows">
+          <li><i className="k-bid" />Named a price</li>
+          <li><i className="k-won" />Doing a job</li>
+          <li><i className="k-ring" />The one you chose</li>
+        </ul>
+      </div>
       {selected ? (
         <div className="selected">
-          <strong>{selected.name}</strong>
-          <span>{selected.role}, made by {selected.maker}</span>
-          <span>{selected.capabilities.join(", ")}</span>
+          <RobotPic agent={selected} size={84} />
+          <div>
+            <p><strong>{selected.name}</strong> <Kind agent={selected} /></p>
+            <p>{selected.role}, made by {selected.maker}. {DOING[selected.status]}.</p>
+            <p>Can do: {selected.capabilities.map(skillName).join(", ")}</p>
+          </div>
           <div className="selected-actions">
+            <button type="button" className="btn small" disabled={off} onClick={() => onPost(selected.id)}>Get help for {selected.name}</button>
             {selected.endpoint || selected.shared ? (
-              <span>{selected.status === "offline" ? "Lost connection, waiting for it to return" : selected.shared ? "Live on the shared mesh" : "Connected, live"}</span>
+              <span>{off ? "Lost connection, waiting for it to return" : selected.shared ? "Live on the shared mesh" : "Connected, live"}</span>
             ) : (
-              <button type="button" className="link" onClick={() => onPower(selected.id, selected.status === "offline")}>
-                {selected.status === "offline" ? "Bring online" : "Take offline"}
-              </button>
+              <button type="button" className="link" onClick={() => onPower(selected.id, off)}>{off ? "Switch on" : "Switch off"}</button>
             )}
             {selected.repo ? <a href={repoUrl(selected.repo)} target="_blank" rel="noreferrer">Project on GitHub</a> : null}
             {selected.endpoint || selected.repo ? (

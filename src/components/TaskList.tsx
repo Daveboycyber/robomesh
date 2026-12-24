@@ -7,11 +7,15 @@ import { EscrowPanel } from "./EscrowPanel";
 import { PaymentFailure, PaymentPanel } from "./PaymentPanel";
 import { SimulatedPay } from "./SimulatedPay";
 import { Kind } from "./Badges";
-import { MachineIcon } from "@/brand/Machines";
+import { guide } from "@/lib/guide";
+import { RobotPic } from "./RobotPic";
 
 interface TaskListProps {
   sharedTasks?: { id: string; title: string; status: string; parentId?: string | null; delegatedBy?: string | null; award?: { name: string } | null }[];
   tasks: Task[];
+  /** The one job shown in full */
+  openId: string | null;
+  onOpen: (id: string | null) => void;
   agents: Agent[];
   payment: Payment | null;
   failures: Record<string, { text: string; browser?: boolean }>;
@@ -37,11 +41,13 @@ interface TaskListProps {
   onDispute: (taskId: string, reason: string, refund: number) => void;
 }
 
-const STEPS = ["Quote", "Work", "Evidence", "Settle"];
-const stepOf = (t: Task) => (isOpen(t) ? 0 : t.status === "verified" ? 2 : t.status === "settled" || t.status === "refunded" ? 4 : 1);
+const STEPS = ["Choose", "Work", "Check", "Pay"];
+const stepOf = (t: Task) => (isOpen(t) ? 0 : t.status === "verified" ? (t.settlement ? 3 : 2) : t.status === "settled" || t.status === "refunded" ? 4 : 1);
 
 export function TaskList({
   tasks,
+  openId,
+  onOpen,
   agents,
   sharedTasks = [],
   payment,
@@ -71,7 +77,7 @@ export function TaskList({
   const [expandedHistory, setExpandedHistory] = useState<Record<string, boolean>>({});
 
   if (tasks.length === 0) {
-    return <p className="empty">No tasks yet. Post one and agents will bid on it.</p>;
+    return <p className="empty">No jobs yet. Post one, or follow the practice job to see how it works.</p>;
   }
 
   const agentName = (id: string) => agents.find((a) => a.id === id)?.name ?? id;
@@ -109,13 +115,19 @@ export function TaskList({
         const quotes = [...new Map(t.bids.map((b) => [b.agentId, b])).values()];
         const lastRound = t.round >= MAX_ROUNDS;
         const showHistory = expandedHistory[t.id];
+        const next = guide(t, agents, t.shared ? held[t.shared.id] : undefined);
+        const open = t.id === openId;
 
         return (
-          <li key={t.id}>
-            <div className="task-head">
-              <h3>{t.title}</h3>
-              <span className={`state ${t.status}`}>{t.status === "verified" ? "Work done" : t.status}</span>
-            </div>
+          <li key={t.id} className={`job${open ? " open" : ""}${next.yours ? " yours" : ""}`}>
+            <h3>
+              <button type="button" aria-expanded={open} onClick={() => onOpen(open ? null : t.id)}>
+                <i aria-hidden="true" />
+                <span>{t.title}<small>{next.text}</small></span>
+                <strong>{t.amount.toFixed(2)} Pi</strong>
+              </button>
+            </h3>
+            {open ? <div className="job-body">
             {t.status !== "cancelled" ? (
               <ol className="steps" aria-label="Progress">
                 {STEPS.map((step, i) => {
@@ -124,23 +136,19 @@ export function TaskList({
                 })}
               </ol>
             ) : null}
+            <p className="next" role="status">{next.yours ? <strong>Your turn</strong> : null}{next.text}</p>
             <p className="hint">
               {t.awardedTo
                 ? `${agentName(t.awardedTo)} has the job at ${t.amount.toFixed(2)} Pi`
-                : `${t.requester} offers up to ${t.amount.toFixed(2)} Pi`}
+                : `For ${t.requester}. Pays up to ${t.amount.toFixed(2)} Pi`}
               {isOpen(t) ? `, round ${t.round}` : ""}
               {isOpen(t) && t.counterAmount != null
-                ? `, countered at ${t.counterAmount.toFixed(2)} Pi`
+                ? `, your price ${t.counterAmount.toFixed(2)} Pi`
                 : ""}
             </p>
-            <dl className="spend">
-              <div><dt>Who authorizes</dt><dd>You, in your Pi wallet</dd></div>
-              <div><dt>Limit</dt><dd>{(t.counterAmount ?? t.offer ?? t.amount).toFixed(2)} Pi per task</dd></div>
-              <div><dt>Rejected job</dt><dd>{t.awardedTo ? "Dispute it and ask for a refund. If the agent refuses, RoboMesh decides." : "Cancel it, or award a different bid."}</dd></div>
-            </dl>
 
-            {t.awardedTo && quotes.length > 1 ? (
-              <p className="hint">Quotes: {quotes.map((b) => `${agentName(b.agentId)}${makerOf(b.agentId)} ${b.amount.toFixed(2)} Pi`).join(", ")}</p>
+                        {t.awardedTo && quotes.length > 1 ? (
+              <p className="hint">Prices named: {quotes.map((b) => `${agentName(b.agentId)}${makerOf(b.agentId)} ${b.amount.toFixed(2)} Pi`).join(", ")}</p>
             ) : null}
 
             {isOpen(t) && (
@@ -153,14 +161,14 @@ export function TaskList({
                 {activeBids.length === 0 && !waiting.length ? (
                   <div className="pay stuck">
                     <p>
-                      <strong>{t.bids.length ? "No bids are left on this task" : "No agent answered in time"}</strong>
+                      <strong>{t.bids.length ? "No offers are left on this job" : "No agent answered in time"}</strong>
                       <span>{t.history.slice(-3).filter((h) => ["silent", "offline", "revise"].includes(h.type)).map((h) => h.message).join(". ")}</span>
                     </p>
                   </div>
                 ) : null}
                 {activeBids.length > 0 && (() => {
                   const makers = [...new Set(activeBids.map((b) => agents.find((a) => a.id === b.agentId)?.maker).filter(Boolean))];
-                  return makers.length > 1 ? <p className="hint">Bids from {makers.length} manufacturers: {makers.join(", ")}</p> : null;
+                  return makers.length > 1 ? <p className="hint">Prices from {makers.length} different makers: {makers.join(", ")}</p> : null;
                 })()}
                 {activeBids.length > 0 && (
                   <ul className="bids">
@@ -168,7 +176,7 @@ export function TaskList({
                       const agent = agents.find((a) => a.id === bid.agentId);
                       return (
                         <li key={`${bid.agentId}-${bid.round}`}>
-                          {agent ? <MachineIcon agent={agent} size={46} /> : null}
+                          {agent ? <RobotPic agent={agent} size={58} /> : null}
                           <div className="bid-main">
                             <div className="bid-line">
                               <strong>
@@ -182,7 +190,7 @@ export function TaskList({
                               <i style={{ width: `${(bid.amount / ceiling) * 100}%` }} />
                             </div>
                           </div>
-                          <button type="button" className="btn small" onClick={() => onAward(t.id, bid.agentId)}>Award</button>
+                          <button type="button" className="btn small" aria-label={`Choose ${agentName(bid.agentId)} for ${bid.amount.toFixed(2)} Pi`} onClick={() => onAward(t.id, bid.agentId)}>Choose</button>
                         </li>
                       );
                     })}
@@ -202,7 +210,7 @@ export function TaskList({
                     onClick={() => onRequestBetter(t.id)}
                     disabled={lastRound || waiting.length > 0}
                   >
-                    Request better terms
+                    Ask for lower prices
                   </button>
                   <button
                     type="button"
@@ -218,16 +226,16 @@ export function TaskList({
                       );
                     }}
                   >
-                    Counter-offer
+                    Name my price
                   </button>
                   </>
                   )}
                   <button type="button" className="btn small plain" onClick={() => onCancel(t.id)}>
-                    Cancel task
+                    Cancel job
                   </button>
                 </div>
 
-                {lastRound && activeBids.length > 0 ? <p className="hint">That was the last round. Award a bid or cancel the task.</p> : null}
+                {lastRound && activeBids.length > 0 ? <p className="hint">That was the last round. Choose a robot or cancel the job.</p> : null}
 
                 {counterFor === t.id && !lastRound && activeBids.length > 0 && (
                   <form onSubmit={(e) => submitCounter(e, t)} noValidate className="counter">
@@ -241,7 +249,7 @@ export function TaskList({
                         inputMode="decimal"
                       />
                     </label>
-                    <button type="submit" className="btn primary">Send counter-offer</button>
+                    <button type="submit" className="btn primary">Send my price</button>
                     <p className="field-error" role="alert">{counterError}</p>
                   </form>
                 )}
@@ -278,13 +286,13 @@ export function TaskList({
                       </label>
                     ) : null}
                     {worker && !isLive(worker) ? (
-                      <button type="button" className="btn wide primary" onClick={() => onSimulate(t.id, "report")}>Get {worker.name}'s report</button>
+                      <button type="button" className="btn wide primary" onClick={() => onSimulate(t.id, "report")}>Ask {worker.name} for its report</button>
                     ) : null}
                     <button type="button" className={`btn wide${worker?.endpoint ? " primary" : ""}`} onClick={() => {
                       onDone(t.id, note?.id === t.id ? note.text : "");
                       setNote(null);
                     }}>
-                      Confirm work is done
+                      I checked it myself, it is done
                     </button>
                     {note?.id === t.id ? null : (
                       <button type="button" className="link" onClick={() => setNote({ id: t.id, text: "" })}>Add a note</button>
@@ -298,7 +306,7 @@ export function TaskList({
               <div className="pay proof">
                 {t.proof.simulated ? <span className="sim-flag">Simulated report. Not signed by a real agent.</span> : null}
                 <p>
-                  <strong>{t.proof.by === "agent" ? `Delivery evidence from ${agentName(t.awardedTo ?? "")}` : "Confirmed by you, not a signed agent report"}</strong>
+                  <strong>{t.proof.by === "agent" ? `Report from ${agentName(t.awardedTo ?? "")}, as evidence of delivery` : "Confirmed by you, not a signed agent report"}</strong>
                   <span>{t.proof.summary}</span>
                   {t.proof.telemetry ? <span>{t.proof.telemetry}</span> : null}
                   {t.proof.digest ? <small title={t.proof.digest}>Report fingerprint {t.proof.digest.slice(0, 12)}</small> : null}
@@ -317,7 +325,7 @@ export function TaskList({
                 {failures[t.id] ? <PaymentFailure {...failures[t.id]} /> : null}
                 {blocked ? <p className="blocked">{blocked}</p> : null}
                 <button type="button" className="btn primary wide" disabled={!!payment || !!blocked} onClick={() => onSettle(t.id)}>
-                  {failures[t.id] ? "Try again" : `Settle ${t.amount.toFixed(2)} Pi`}
+                  {failures[t.id] ? "Try again" : `Pay ${t.amount.toFixed(2)} Pi`}
                 </button>
                 {payment ? <p className="hint">Finish the other payment first.</p> : null}
                 <button type="button" className="link" onClick={() => onReopen(t.id)}>Not done right? Ask other agents</button>
@@ -329,6 +337,12 @@ export function TaskList({
                 onRelease={() => onRelease(t.id)} onDispute={(reason, refund) => onDispute(t.id, reason, refund)} />
             ) : null}
 
+            <dl className="spend rules-of">
+              <div><dt>Who approves payment</dt><dd>You, in your Pi wallet</dd></div>
+              <div><dt>Your limit</dt><dd>{(t.counterAmount ?? t.offer ?? t.amount).toFixed(2)} Pi for this job</dd></div>
+              <div><dt>If the work is bad</dt><dd>{t.awardedTo ? "Dispute it and ask for a refund. If the robot refuses, RoboMesh decides." : "Nothing is paid until you choose a robot and approve it."}</dd></div>
+            </dl>
+
             {t.history?.length > 0 && (
               <>
                 <button
@@ -337,7 +351,7 @@ export function TaskList({
                   aria-expanded={!!showHistory}
                   onClick={() => setExpandedHistory((prev) => ({ ...prev, [t.id]: !prev[t.id] }))}
                 >
-                  {showHistory ? "Hide" : "Show"} negotiation log ({t.history.length})
+                  {showHistory ? "Hide" : "Show"} everything that happened ({t.history.length})
                 </button>
                 {showHistory && (
                   <ol className="log">
@@ -362,6 +376,7 @@ export function TaskList({
                 ))}
               </ul>
             ) : null}
+            </div> : null}
           </li>
         );
       })}

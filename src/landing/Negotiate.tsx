@@ -28,7 +28,7 @@ export function Negotiate() {
 
   const winner = bids.find((b) => b.id === won);
   return (
-    <div className="window">
+    <div className="window ink">
       <header>
         <strong>Carry parcel 12 to the gate</strong>
         <span>{winner ? "Awarded" : `Round ${round} of ${MAX_ROUND}`}</span>

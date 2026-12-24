@@ -1,23 +1,10 @@
 import { useMemo } from "react";
+import { skillChoices, skillName } from "@/lib/skills";
 import type { Agent } from "@/types";
-import { MachineIcon } from "@/brand/Machines";
+import { Dropdown } from "./Dropdown";
+import { RobotPic } from "./RobotPic";
 import { AddAgent, type NewAgent } from "./AddAgent";
 import { Badges, Kind } from "./Badges";
-
-const SUGGESTED_CAPS = [
-  "lift",
-  "navigate-indoor",
-  "navigate-outdoor",
-  "aerial",
-  "pallet",
-  "package",
-  "inspect",
-  "assemble",
-  "mapping",
-  "heavy-lift",
-  "multispectral",
-  "doorstep",
-];
 
 interface AgentRegistryProps {
   agents: Agent[];
@@ -36,13 +23,6 @@ export function AgentRegistry({
   onSelect,
   onRegister,
 }: AgentRegistryProps) {
-  const allCaps = useMemo(() => {
-    const set = new Set<string>();
-    agents.forEach((a) => a.capabilities.forEach((c) => set.add(c)));
-    SUGGESTED_CAPS.forEach((c) => set.add(c));
-    return Array.from(set).sort();
-  }, [agents]);
-
   const filtered = useMemo(() => {
     if (!capabilityFilter.trim()) return agents;
     const q = capabilityFilter.trim().toLowerCase();
@@ -53,38 +33,12 @@ export function AgentRegistry({
 
   return (
     <div>
-      <label className="field">
-        Find by capability
-        <input
-          value={capabilityFilter}
-          onChange={(e) => onFilterChange(e.target.value)}
-          placeholder="aerial, pallet, lift"
-          list="cap-suggestions"
-        />
-      </label>
-      <datalist id="cap-suggestions">
-        {allCaps.map((c) => (
-          <option key={c} value={c} />
-        ))}
-      </datalist>
-
-      <div className="chips scroll-x">
-        {allCaps.slice(0, 12).map((c) => (
-          <button
-            key={c}
-            type="button"
-            className="chip"
-            aria-pressed={capabilityFilter === c}
-            onClick={() => onFilterChange(capabilityFilter === c ? "" : c)}
-          >
-            {c}
-          </button>
-        ))}
-      </div>
+      <Dropdown id="find-skill" label="Find a robot by what it can do" value={capabilityFilter} onChange={onFilterChange}
+        options={skillChoices(agents, "All robots", capabilityFilter)} />
 
       {filtered.length === 0 ? (
         <p className="empty">
-          No agent has “{capabilityFilter}” yet. Register one, or{" "}
+          No robot can do “{skillName(capabilityFilter)}” yet. Add one, or{" "}
           <button type="button" className="link" onClick={() => onFilterChange("")}>
             clear the filter
           </button>
@@ -95,14 +49,14 @@ export function AgentRegistry({
           {filtered.map((a) => (
             <li key={a.id}>
               <button type="button" aria-pressed={a.id === selectedId} onClick={() => onSelect(a.id)}>
-                <MachineIcon agent={a} size={68} />
+                <RobotPic agent={a} size={76} />
                 <span className="agent-text">
                   <strong>{a.name}</strong>
                   <span>{a.role}, {a.maker} <Kind agent={a} /></span>
-                  <span>{a.capabilities.join(", ")}</span>
+                  <span>{a.capabilities.map(skillName).join(", ")}</span>
                 </span>
                 <span className="agent-side">
-                  <span className={`state ${a.status}`}>{a.status}</span>
+                  <span className={`state ${a.status}`}>{{ idle: "Free", negotiating: "Naming a price", working: "On a job", offline: "Off" }[a.status]}</span>
                   {a.record ? (
                     <span title={`${a.record.jobs} paid ${a.record.jobs === 1 ? "job" : "jobs"} on the shared mesh`}>
                       {a.record.score == null ? "New" : `${a.record.score} / 100`}

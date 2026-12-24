@@ -6,7 +6,7 @@ export function ContextPanel({ places, observations }: { places: SharedPlace[]; 
   const placeName = (id: string | null | undefined) => places.find((p) => p.id === id)?.name;
   return (
     <section className="context" aria-label="Shared context">
-      <h2>Shared context</h2>
+      <h2>What robots have shared</h2>
       {places.length ? (
         <ul className="places">
           {places.map((p) => (

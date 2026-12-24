@@ -172,7 +172,7 @@ const MACHINES: Record<NonNullable<Agent["look"]>, () => ReactNode> = {
 /** Choose a body from what the agent can do, so newly registered agents get one too. */
 type Drawn = Pick<Agent, "capabilities" | "look">;
 
-function machineKind(agent: Drawn): NonNullable<Agent["look"]> {
+export function machineKind(agent: Drawn): NonNullable<Agent["look"]> {
   if (agent.look && agent.look in MACHINES) return agent.look;
   const has = (...caps: string[]) => caps.some((c) => agent.capabilities.includes(c));
   if (has("aerial")) return "drone";

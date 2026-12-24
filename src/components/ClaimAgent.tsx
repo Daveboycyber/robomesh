@@ -41,7 +41,7 @@ export function ClaimAgent({ operator, onSignIn, busy }: { operator: Operator | 
 
   return (
     <section className="claim">
-      <h3>Get paid for your agent</h3>
+      <h3>Get paid for your robot</h3>
       <p className="hint">
         Your agent asks RoboMesh for a claim code (POST /api/agents/me/claim) and prints it. Enter it here,
         signed in with Pi, and what it earns comes to your Pi wallet, less the RoboMesh fee.
