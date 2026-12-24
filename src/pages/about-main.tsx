@@ -1,13 +1,6 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import "@fontsource-variable/archivo/wdth.css";
-import "@/styles/brand.css";
-import "@/landing/landing.css";
+// First, so that a page's own styles come after the shared ones.
+import { mount } from "./mount";
 import { About } from "./About";
 import { Shell } from "./Shell";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <Shell><About /></Shell>
-  </StrictMode>
-);
+mount(<Shell><About /></Shell>);

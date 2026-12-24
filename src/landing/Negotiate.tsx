@@ -1,69 +1,59 @@
 import { useState } from "react";
 import { seedAgents } from "@/data/seed";
-import { MachineIcon } from "@/brand/Machines";
 
-const OFFER = 1.2;
+const OFFER = 1.2, MAX_ROUND = 5;
 const START = [
   { id: "kite", amount: 0.9, eta: 6 },
   { id: "atlas", amount: 1.02, eta: 4 },
   { id: "harbor", amount: 1.14, eta: 9 },
 ];
-const MAX_ROUND = 5;
+const nameOf = (id: string) => seedAgents.find((a) => a.id === id)!.name;
 
+/** A job to haggle over: ask for less, then choose a robot. Nothing is charged. */
 export function Negotiate() {
   const [round, setRound] = useState(1);
   const [bids, setBids] = useState(START);
   const [won, setWon] = useState<string | null>(null);
-  const name = (id: string) => seedAgents.find((a) => a.id === id)!;
+  const winner = bids.find((b) => b.id === won);
+  const lowest = Math.min(...bids.map((b) => b.amount));
 
-  function better() {
-    setRound((r) => r + 1);
-    setBids((prev) => prev.map((b, i) => ({
+  function lower() {
+    setRound(round + 1);
+    setBids(bids.map((b, i) => ({
       ...b,
-      amount: +(b.amount * (1 - (0.08 + i * 0.02 + Math.random() * 0.03))).toFixed(2),
+      amount: +(b.amount * (1 - (0.06 + i * 0.025 + Math.random() * 0.03))).toFixed(2),
       eta: Math.max(2, b.eta - 1),
     })));
   }
   function restart() { setRound(1); setBids(START); setWon(null); }
 
-  const winner = bids.find((b) => b.id === won);
   return (
-    <div className="window ink">
-      <header>
-        <strong>Carry parcel 12 to the gate</strong>
-        <span>{winner ? "Awarded" : `Round ${round} of ${MAX_ROUND}`}</span>
-      </header>
+    <div className="haggle">
+      <div className="settle-head">
+        <h2>Agree on a price before any work starts</h2>
+        <p>You name the most you will pay, and robots compete for the job. Try it: this parcel has to reach the gate for {OFFER.toFixed(2)} Pi or less. Nothing is charged.</p>
+      </div>
       <ul>
         {bids.map((b) => (
-          <li key={b.id} className={won && won !== b.id ? "dim" : ""}>
-            <MachineIcon agent={name(b.id)} size={52} />
-            <div className="bid-main">
-              <div className="bid-line">
-                <strong>{name(b.id).name}</strong>
-                <span>{b.amount.toFixed(2)} Pi, {b.eta} min</span>
-              </div>
-              <div className="bar"><i style={{ width: `${(b.amount / OFFER) * 100}%` }} /></div>
-            </div>
-            <button type="button" className="btn small" disabled={!!won} onClick={() => setWon(b.id)}>
-              {won === b.id ? "Won" : "Award"}
+          <li key={b.id} className={won ? (won === b.id ? "won" : "out") : ""}>
+            <img src={`/robots/${b.id}.webp`} alt="" width="512" height="512" loading="lazy" />
+            <h3>{nameOf(b.id)}</h3>
+            <p><strong key={b.amount}>{b.amount.toFixed(2)}</strong> Pi</p>
+            <p className="when">{b.eta} minutes{b.amount === lowest && !won ? ", lowest price" : ""}</p>
+            <button type="button" className="btn" disabled={!!won} aria-label={`Choose ${nameOf(b.id)} for ${b.amount.toFixed(2)} Pi`} onClick={() => setWon(b.id)}>
+              {won === b.id ? "Chosen" : "Choose"}
             </button>
           </li>
         ))}
       </ul>
-      <footer>
+      <div className="haggle-foot">
         <p role="status">
-          {winner
-            ? `${name(winner.id).name} takes the job at ${winner.amount.toFixed(2)} Pi.`
-            : `You offered up to ${OFFER.toFixed(2)} Pi.`}
+          {winner ? `${nameOf(winner.id)} has the job for ${winner.amount.toFixed(2)} Pi. You saved ${(OFFER - winner.amount).toFixed(2)} Pi.`
+            : round >= MAX_ROUND ? "That was the last round. Choose a robot." : `Round ${round} of ${MAX_ROUND}`}
         </p>
-        {winner ? (
-          <button type="button" className="btn" onClick={restart}>Start again</button>
-        ) : (
-          <button type="button" className="btn" onClick={better} disabled={round >= MAX_ROUND}>
-            Request better terms
-          </button>
-        )}
-      </footer>
+        {winner ? <button type="button" className="btn big" onClick={restart}>Start again</button>
+          : <button type="button" className="btn primary big" onClick={lower} disabled={round >= MAX_ROUND}>Ask for lower prices</button>}
+      </div>
     </div>
   );
 }

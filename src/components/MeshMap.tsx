@@ -21,19 +21,22 @@ export function MeshMap(props: Props) {
   const map = useRef<Map3D | null>(null);
   const spots = useRef(new Map<string, HTMLElement>());
   const [state, setState] = useState<"loading" | "ready" | "flat">("loading");
+  const [, setLoaded] = useState(false);
 
   useEffect(() => {
     let gone = false;
     import("@/landing/three/meshmap")
       .then(({ createMeshMap }) => {
         if (gone || !host.current) return;
+        let placed = false;
         map.current = createMeshMap(host.current, (id, x, y, height) => {
+          if (!placed) { placed = true; setState("ready"); }
           const el = spots.current.get(id);
           if (!el) return;
           el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, 0)`;
           el.style.setProperty("--tall", `${height.toFixed(0)}px`);
         });
-        setState("ready");
+        setLoaded(true);
       })
       .catch(() => { if (!gone) setState("flat"); });
     return () => { gone = true; map.current?.dispose(); map.current = null; };
@@ -49,6 +52,7 @@ export function MeshMap(props: Props) {
   if (state === "flat") return <Scene {...props} label={LABEL} />;
   return (
     <div className="map3d" ref={host} role="group" aria-label={LABEL}>
+      {state === "loading" ? <p className="map-wait" role="status">Bringing in the robots</p> : null}
       {agents.map((a) => (
         <button key={a.id} type="button" ref={(el) => { if (el) spots.current.set(a.id, el); else spots.current.delete(a.id); }}
           className={`spot${a.id === selectedId ? " on" : ""}${dimmed(a) ? " dim" : ""}`} hidden={state !== "ready"}

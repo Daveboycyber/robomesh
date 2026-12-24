@@ -21,6 +21,7 @@ const PLACES: [string, string, string, string?][] = [
   ["About", "Page", "/about/", "mission vision company"],
   ["News", "Page", "/news/", "stories updates"],
   ["Whitepaper", "Page", "/whitepaper/", "white paper pdf design limits trust"],
+  ["What is planned", "Whitepaper", "/whitepaper/#next", "roadmap coming soon blockchain nodes decentralized ai monitoring"],
   ["Open the mesh", "App", "/app/", "post job task pay"],
   ["Find a machine", "Section", "/#discover", "discover capability"],
   ["Negotiating a price", "Section", "/#negotiate", "bid counter offer rounds"],

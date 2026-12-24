@@ -90,17 +90,23 @@ export function createStage(host: HTMLElement, frame: (stage: Stage, t: number, 
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   canvas.setAttribute("aria-hidden", "true");
   host.prepend(canvas);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, phone ? 1.5 : 1.75));
+  // As sharp as the screen can show. An ordinary monitor gets half as much again, which cleans up the
+  // edges. `pace` lowers this only on a device that cannot keep up.
+  const sharpest = window.devicePixelRatio < 1.5 ? 1.5 : Math.min(window.devicePixelRatio, phone ? 2.25 : 2);
+  renderer.setPixelRatio(sharpest);
   renderer.toneMapping = NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
+  // Shadows are redrawn on some frames only; see render.
+  renderer.shadowMap.autoUpdate = false;
 
   const scene = new Scene();
   scene.background = PAGE;
   scene.environmentIntensity = 0.62;
   const pmrem = new PMREMGenerator(renderer);
   const room = new RoomEnvironment();
-  const env = pmrem.fromScene(room, 0.04);
+  // Soft reflections do not need a sharp room. A small one is ready several times sooner.
+  const env = pmrem.fromScene(room, 0.04, 0.1, 100, { size: phone ? 64 : 128 });
   scene.environment = env.texture;
   room.dispose();
   pmrem.dispose();
@@ -109,8 +115,8 @@ export function createStage(host: HTMLElement, frame: (stage: Stage, t: number, 
   const sun = new DirectionalLight(0xffffff, 1.9);
   sun.position.set(-5, 10, 7);
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(phone ? 1024 : 2048);
-  sun.shadow.radius = 5;
+  sun.shadow.mapSize.setScalar(2048);
+  sun.shadow.radius = 3;
   sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 34 });
   scene.add(sun);
@@ -130,8 +136,11 @@ export function createStage(host: HTMLElement, frame: (stage: Stage, t: number, 
   const look = new Vector2(), pointer = new Vector2();
   const spot = new Vector3();
   let raf = 0, last = 0, clock = 0, onScreen = false;
+  let ready = false, gone = false, frames = 0, level = 0, slow = 0, counted = 0;
 
   function render(dt: number) {
+    if (!ready) return;
+    if (still || frames++ % (phone || level ? 3 : 2) === 0) renderer.shadowMap.needsUpdate = true;
     look.x = ease(look.x, pointer.x, 6, dt);
     look.y = ease(look.y, pointer.y, 6, dt);
     for (const r of robots) r.tick(clock, look.x, look.y);
@@ -140,20 +149,40 @@ export function createStage(host: HTMLElement, frame: (stage: Stage, t: number, 
   }
   function loop(now: number) {
     raf = requestAnimationFrame(loop);
-    const dt = Math.min((now - last) / 1000, 0.1);
+    if (level === 3 && now - last < 30) return;
+    const real = (now - last) / 1000, dt = Math.min(real, 0.1);
     last = now;
     clock += dt;
     render(dt);
+    pace(real);
+  }
+  /**
+   * Look at the speed now and then, and ask for less when the device cannot keep up: fewer pixels, then
+   * no shadows, then half the frames. Never below one pixel for each point on the screen, so it stays
+   * clear, and never back up, so the picture does not flicker between two.
+   */
+  function pace(real: number) {
+    if (real > 0.5) return; // back from another tab
+    slow += real;
+    // Judge the first frames early: a slow phone should not have to wait for forty of them.
+    if (++counted < (level ? 40 : 20)) return;
+    const fps = counted / slow;
+    slow = counted = 0;
+    if (level >= 3 || fps > (level === 2 ? 18 : 38)) return;
+    level++;
+    if (level === 1) renderer.setPixelRatio(Math.max(1, sharpest * 0.65));
+    if (level === 2) { renderer.setPixelRatio(1); sun.castShadow = false; }
+    if (level < 3) fit();
   }
   function update() {
-    const run = onScreen && !document.hidden && !still;
+    const run = ready && onScreen && !document.hidden && !still;
     if (run && !raf) { last = performance.now(); raf = requestAnimationFrame(loop); }
     if (!run && raf) { cancelAnimationFrame(raf); raf = 0; }
   }
   const onPointer = (e: PointerEvent) =>
     pointer.set((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2);
 
-  const resizer = new ResizeObserver(() => {
+  function fit() {
     size.w = host.clientWidth || 1;
     size.h = host.clientHeight || 1;
     renderer.setSize(size.w, size.h, false);
@@ -161,7 +190,8 @@ export function createStage(host: HTMLElement, frame: (stage: Stage, t: number, 
     camera.updateProjectionMatrix();
     floor.uniforms.uScale.value = (size.h * renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360));
     render(still ? 10 : 0);
-  });
+  }
+  const resizer = new ResizeObserver(fit);
   const watcher = new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; update(); }, { rootMargin: "80px" });
 
   const stage: Stage = {
@@ -175,6 +205,7 @@ export function createStage(host: HTMLElement, frame: (stage: Stage, t: number, 
     // A long step, so everything that eases arrives at once.
     draw: () => render(10),
     dispose() {
+      gone = true;
       cancelAnimationFrame(raf);
       resizer.disconnect();
       watcher.disconnect();
@@ -186,9 +217,23 @@ export function createStage(host: HTMLElement, frame: (stage: Stage, t: number, 
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();
+      host.classList.remove("drawn");
     },
   };
 
+  // Let the graphics card prepare in the background, so the page can scroll meanwhile. The still
+  // picture behind the canvas stays until the first real frame is drawn.
+  setTimeout(() => {
+    if (gone) return;
+    fit();
+    void renderer.compileAsync(scene, camera).catch(() => undefined).then(() => {
+      if (gone) return;
+      ready = true;
+      render(still ? 10 : 0);
+      host.classList.add("drawn");
+      update();
+    });
+  });
   resizer.observe(host);
   watcher.observe(host);
   document.addEventListener("visibilitychange", update);

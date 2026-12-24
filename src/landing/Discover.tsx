@@ -29,7 +29,7 @@ export function Discover() {
       import("./three/lineup")
         .then(({ createLineup }) => { if (!gone && host.current) lineup.current = createLineup(host.current, wanted.current); })
         .catch(() => { if (!gone) setFlat(true); });
-    }, { rootMargin: "600px" });
+    }, { rootMargin: "1400px" });
     near.observe(host.current!);
     return () => { gone = true; near.disconnect(); lineup.current?.dispose(); lineup.current = null; };
   }, []);

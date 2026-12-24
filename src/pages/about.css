@@ -4,6 +4,8 @@
 /* Kite-3 introduces us */
 .meet { position: relative; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-content: center; gap: 0 4vw; min-height: max(780px, 100vh); min-height: max(780px, 100svh); padding: 110px var(--gut) 40px; }
 .pose { position: absolute; inset: 0 0 0 48%; }
+.pose { background-image: url(/posters/about-wide.webp); }
+@media (max-width: 900px) { .pose { background-image: url(/posters/about-tall.webp); } }
 .pose canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .pose::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--bg), transparent 14%), linear-gradient(0deg, var(--bg) 2%, transparent 16%); }
 .flat-bot { background: url(/robots/kite.webp) 50% 40% / 420px no-repeat; }
@@ -51,11 +53,12 @@
 .stackpaper span { margin-top: 12px; font-size: 14px; color: #595957; }
 
 /* Where we are */
-.trail ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 52px; }
+.trail ol { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 52px; }
 .trail li { position: relative; padding: 34px 26px 0 0; border-top: 3px solid var(--ink); }
 .trail li::before { content: ""; position: absolute; left: 0; top: -12px; width: 21px; height: 21px; border: 5px solid var(--bg); border-radius: 50%; background: var(--ink); box-sizing: border-box; }
-.trail li:last-child { border-top: 3px dotted #a9a9a6; }
-.trail li:last-child::before { width: 33px; height: 33px; top: -18px; background: var(--orange); }
+.trail li:nth-child(n + 4) { border-top: 3px dotted #a9a9a6; }
+.trail li:nth-child(4)::before { width: 33px; height: 33px; top: -18px; background: var(--orange); }
+.trail li:last-child::before { background: var(--bg); box-shadow: inset 0 0 0 3px var(--ink); }
 .trail span { color: var(--steel); }
 .trail strong { display: block; margin-top: 6px; font-size: 25px; font-stretch: 112%; line-height: 1.12; letter-spacing: -0.02em; }
 .trail p { margin-top: 10px; color: var(--steel); }
@@ -79,6 +82,7 @@
   .trail ol { grid-template-columns: minmax(0, 1fr); margin-left: 10px; }
   .trail li { padding: 0 0 34px 30px; border-top: 0; border-left: 3px solid var(--ink); }
   .trail li::before { left: -12px; top: 2px; }
-  .trail li:last-child { border-top: 0; border-left: 3px solid transparent; }
-  .trail li:last-child::before { left: -18px; top: -4px; }
+  .trail li:nth-child(n + 4) { border-top: 0; border-left: 3px dotted #a9a9a6; }
+  .trail li:last-child { border-left-color: transparent; }
+  .trail li:nth-child(4)::before { left: -18px; top: -4px; }
 }

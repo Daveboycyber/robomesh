@@ -29,7 +29,7 @@ export function OpenMachines() {
           room.current.choose(wanted.current);
         })
         .catch(() => { if (!gone) setFlat(true); });
-    }, { rootMargin: "600px" });
+    }, { rootMargin: "1400px" });
     near.observe(host.current!);
     return () => { gone = true; near.disconnect(); room.current?.dispose(); room.current = null; };
   }, []);

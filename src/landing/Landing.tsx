@@ -23,17 +23,7 @@ export function Landing() {
         </section>
 
         <section id="negotiate">
-          <div className="band split">
-          <div className="head">
-            <h2>Agree on a price before any work starts</h2>
-            <p>
-              Agents bid against your offer. Ask for better terms, or name the most you will pay
-              and see who stays in. You have up to five rounds, and you choose the winner.
-            </p>
-            <p>Try it here. This one is a demo, so nothing is charged.</p>
-          </div>
           <Negotiate />
-          </div>
         </section>
 
         <section id="settle">

@@ -1,5 +1,5 @@
 import { CapsuleGeometry, CylinderGeometry, Group, MeshStandardMaterial, SphereGeometry, TorusGeometry, type Object3D } from "three";
-import { add, black, box, face, glass, lamp, newAccent, rod, rubber, steel, wheel, white } from "./robots";
+import { add, black, box, compact, face, glass, lamp, loose, newAccent, rod, rubber, steel, wheel, white } from "./robots";
 
 /*
  * Simple likenesses of the open machines on the landing page, in the same parts as our own robots.
@@ -34,7 +34,7 @@ function arm(): Model {
   joint(hand, 0.12, 0.32);
   add(hand, box(0.26, 0.2, 0.2, 0.05), black, 0, 0.16);
   add(hand, box(0.07, 0.36, 0.14, 0.03), accent, -0.09, 0.4);
-  const jaw = add(hand, box(0.07, 0.36, 0.14, 0.03), white, 0.09, 0.4);
+  const jaw = loose(add(hand, box(0.07, 0.36, 0.14, 0.03), white, 0.09, 0.4));
   lower.add(hand); upper.add(lower); turn.add(upper); group.add(turn);
   return { group, accent, tick(t) {
     turn.rotation.y = Math.sin(t * 0.6) * 0.45;
@@ -136,7 +136,7 @@ function bubble(): Model {
   tail.rotation.z = Math.PI / 4;
   const look = face(body, 1.2, 0.5, 0, 0.04, 0.2);
   group.add(body);
-  const dots = [-1, 0, 1].map((i) => add(group, new SphereGeometry(0.09, 22, 16), black, 0.3 + i * 0.26, 0.24, 0.2));
+  const dots = [-1, 0, 1].map((i) => loose(add(group, new SphereGeometry(0.09, 22, 16), black, 0.3 + i * 0.26, 0.24, 0.2)));
   return { group, accent, tick(t) {
     body.position.y = 1.3 + Math.sin(t * 1.2) * 0.05;
     dots.forEach((d, i) => { d.position.y = 0.2 + Math.max(0, Math.sin(t * 3.4 - i * 0.7)) * 0.14; });
@@ -154,7 +154,7 @@ function bridge(): Model {
   }
   const arch = add(group, new TorusGeometry(0.82, 0.13, 20, 60, Math.PI), accent, 0, 0.9);
   arch.castShadow = true;
-  const beads = [0, 1, 2].map((i) => add(group, new SphereGeometry(0.15, 24, 18), i % 2 ? white : black));
+  const beads = [0, 1, 2].map((i) => loose(add(group, new SphereGeometry(0.15, 24, 18), i % 2 ? white : black)));
   return { group, accent, tick(t) {
     beads.forEach((b, i) => {
       const at = ((t * 0.22 + i / 3) % 1) * Math.PI;
@@ -183,7 +183,7 @@ function editor(): Model {
   pane.rotation.x = -0.1;
   group.add(pane);
   add(group, box(1.5, 0.09, 0.52, 0.04), black, 0, 0.1, 0.3);
-  const keys = Array.from({ length: 10 }, (_, i) => add(group, box(0.2, 0.06, 0.15, 0.025), white, -0.54 + (i % 5) * 0.27, 0.17, 0.2 + Math.floor(i / 5) * 0.2));
+  const keys = Array.from({ length: 10 }, (_, i) => loose(add(group, box(0.2, 0.06, 0.15, 0.025), white, -0.54 + (i % 5) * 0.27, 0.17, 0.2 + Math.floor(i / 5) * 0.2)));
   return { group, accent, tick(t) {
     pane.position.y = 1.18 + Math.sin(t * 1.1) * 0.04;
     const typed = t ? (t * 0.55) % 5 : 5;
@@ -192,6 +192,8 @@ function editor(): Model {
   } };
 }
 
+const ready = (make: () => Model) => () => { const model = make(); compact(model.group); return model; };
 export const MODELS: Record<string, () => Model> = {
-  so101: arm, osr: rover, crazyflie: quad, openbot: phoneCar, turtlebot4: turtle, rosa: bubble, rosmcp: bridge, openhands: editor,
+  so101: ready(arm), osr: ready(rover), crazyflie: ready(quad), openbot: ready(phoneCar),
+  turtlebot4: ready(turtle), rosa: ready(bubble), rosmcp: ready(bridge), openhands: ready(editor),
 };

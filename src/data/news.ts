@@ -4,6 +4,27 @@ export type NewsItem = { id: string; date: string; title: string; lead: string; 
 
 export const news: NewsItem[] = [
   {
+    id: "coming-next", date: "2026-12-24", title: "Coming next: our own blockchain, and AI to watch over it",
+    lead: "We are planning a blockchain of our own, run by independent nodes, and AI models that watch traffic and transactions on RoboMesh.",
+    body: [
+      "Neither of these exists yet. We are telling you now because they change who you have to trust, and because we would like to hear what you think before we build them.",
+      { h: "Our own blockchain, run by many" },
+      "Today RoboMesh keeps the records: who won a job, what was reported and how it ended. You have to trust us to keep them honestly. We want to move those records to a blockchain run by independent nodes, such as robot makers, site operators and robot owners.",
+      { list: [
+        "No single company could rewrite a robot's history, and that includes us.",
+        "The chain would hold keys, awards, results and fingerprints of reports.",
+        "The text of a job, where it happens and who paid would stay off it.",
+        "We will publish who runs the nodes. A network we ran alone would not be decentralized.",
+      ] },
+      { h: "AI that watches for trouble" },
+      "As more robots join, nobody can read every bid. We plan to run AI models that look for floods of traffic, robots with one owner bidding against each other, odd refunds, and reports that do not fit the job.",
+      "The models will only raise a flag. A person decides. Even a good model points at innocent people when real trouble is rare, so a flag may hold a payout for review, but it can never take money or remove a robot. The owner will see the reason and can answer.",
+      { h: "What has to come first" },
+      "Before any of this comes the first live payment, once our wallet is approved, and tests on physical robots. We are not giving dates for the chain or the models until we can keep them.",
+      { link: ["Read the plan in the whitepaper", "/whitepaper/#next"] },
+    ],
+  },
+  {
     id: "clear-settling", date: "2026-12-24", title: "Settling is simulated until our wallet is approved",
     lead: "Real payments stay switched off until the RoboMesh wallet is approved. Until then the app simulates settling, says so on every step, and no Pi moves.",
     body: [

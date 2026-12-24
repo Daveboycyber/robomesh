@@ -1,6 +1,8 @@
 .tech { padding-bottom: 60px; }
 .under { position: relative; height: max(760px, 100vh); height: max(760px, 100svh); overflow: hidden; }
 .pile { position: absolute; inset: 0 0 0 40%; }
+.pile { background-image: url(/posters/stack-wide.webp); }
+@media (max-width: 900px) { .pile { background-image: url(/posters/stack-tall.webp); } }
 .pile canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .pile::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--bg), transparent 16%), linear-gradient(0deg, var(--bg) 3%, transparent 14%); pointer-events: none; }
 .intro { position: relative; display: flex; flex-direction: column; justify-content: center; width: min(600px, 47%); height: 100%; margin-left: var(--gut); padding-top: 80px; }

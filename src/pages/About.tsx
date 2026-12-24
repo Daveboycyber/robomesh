@@ -27,6 +27,7 @@ const PATH = [
   ["16 December", "The protocol opens", "Three messages let any robot or agent join."],
   ["22 December", "Real software connects", "ROS 2, PX4 and A2A, checked against simulators."],
   ["Next", "The first live payment", "Real Pi for real work, once our wallet is approved."],
+  ["Planned", "A network of our own", "A blockchain run by independent nodes, with AI that watches for trouble."],
 ];
 
 const FOR = [

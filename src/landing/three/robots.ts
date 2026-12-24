@@ -1,8 +1,9 @@
 import {
-  CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, SphereGeometry, TorusGeometry,
+  CapsuleGeometry, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, SphereGeometry, TorusGeometry,
   type BufferGeometry, type Material, type Object3D,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /*
  * The five robots, built from simple solids: white shells, black running gear, and one part (the
@@ -41,6 +42,52 @@ export const box = (w: number, h: number, d: number, r = 0.05) =>
   new RoundedBoxGeometry(w, h, d, 4, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
 export const rod = (r: number, h: number, seg = 36) => new CylinderGeometry(r, r, h, seg);
 
+/** Mark a mesh that is moved by itself, so that `compact` leaves it alone. */
+export function loose<T extends Object3D>(part: T): T {
+  part.userData.loose = true;
+  return part;
+}
+
+/**
+ * Join the parts of a model that never move against each other, one mesh for each material. A robot
+ * goes from about thirty things to draw to a handful, which is what phones are slow at.
+ */
+export function compact<T extends Object3D>(root: T): T {
+  // A group that only positions its parts, such as a wheel, is folded into its parent first.
+  for (const child of [...root.children]) {
+    compact(child);
+    if (!child.userData.fixed) continue;
+    child.updateMatrix();
+    for (const part of [...child.children]) { part.applyMatrix4(child.matrix); root.add(part); }
+    root.remove(child);
+  }
+  const same = new Map<string, Mesh<BufferGeometry, Material>[]>();
+  for (const part of root.children) {
+    if (!(part instanceof Mesh) || part.children.length || part.userData.loose || Array.isArray(part.material)) continue;
+    const key = `${part.material.uuid}${part.castShadow}`;
+    same.set(key, [...(same.get(key) ?? []), part]);
+  }
+  for (const parts of same.values()) {
+    if (parts.length < 2) continue;
+    const shapes = parts.map((p) => {
+      p.updateMatrix();
+      const shape = p.geometry.index ? p.geometry.toNonIndexed() : p.geometry.clone();
+      return shape.applyMatrix4(p.matrix as Matrix4);
+    });
+    const whole = mergeGeometries(shapes);
+    if (!whole) continue;
+    const [first, ...rest] = parts;
+    for (const p of parts) p.geometry.dispose();
+    for (const s of shapes) s.dispose();
+    first.geometry = whole;
+    first.position.set(0, 0, 0);
+    first.rotation.set(0, 0, 0);
+    first.scale.set(1, 1, 1);
+    root.remove(...rest);
+  }
+  return root;
+}
+
 export function wheel(parent: Object3D, x: number, z: number, r: number, width: number) {
   const g = new Group();
   g.position.set(x, r, z);
@@ -48,6 +95,7 @@ export function wheel(parent: Object3D, x: number, z: number, r: number, width: 
   add(g, rod(r, width), rubber);
   add(g, rod(r * 0.56, width + 0.02), white);
   add(g, rod(r * 0.2, width + 0.05), black);
+  g.userData.fixed = true;
   parent.add(g);
 }
 
@@ -177,7 +225,7 @@ function forge(): Robot {
   joint(wrist, 0.16, 0.36);
   const look = face(wrist, 0.46, 0.2, 0, 0.18, 0.17);
   add(wrist, box(0.42, 0.26, 0.26, 0.08), white, 0, 0.18);
-  const fingers = [-1, 1].map((side) => add(wrist, box(0.07, 0.36, 0.14, 0.025), black, side * 0.13, 0.46));
+  const fingers = [-1, 1].map((side) => loose(add(wrist, box(0.07, 0.36, 0.14, 0.025), black, side * 0.13, 0.46)));
   elbow.add(wrist);
   shoulder.add(elbow);
   turret.add(shoulder);
@@ -234,5 +282,8 @@ function harbor(): Robot {
 }
 
 /** One at a time, for the map in the app. */
-export const BUILD: Record<RobotId, () => Robot> = { harbor, atlas, kite, forge, nimbus };
+const ready = (make: () => Robot) => () => { const robot = make(); compact(robot.group); return robot; };
+export const BUILD: Record<RobotId, () => Robot> = {
+  harbor: ready(harbor), atlas: ready(atlas), kite: ready(kite), forge: ready(forge), nimbus: ready(nimbus),
+};
 export const createRobots = (): Robot[] => Object.values(BUILD).map((make) => make());
