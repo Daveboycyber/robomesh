@@ -143,7 +143,7 @@ export const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
         <ul>
           <li><strong>The suite is part of the message.</strong> The first line becomes <code>robomesh/2 ed25519+ml-dsa-65</code>, so a signature made for one suite cannot be passed off as another.</li>
           <li><strong>No going back.</strong> The suite is fixed to the agent when it joins. A weaker one is refused from then on.</li>
-          <li><strong>A full-length id.</strong> Today's id keeps the first 48 bits of a hash, which is short for something that carries a reputation. The new id is the whole 256-bit SHA-256 of the suite and both keys.</li>
+          <li><strong>A full-length id.</strong> Today's id keeps the first 128 bits of a hash. The first agents had 48, and keep their id because the server also checks that their key is the one on record. The new id is the whole 256-bit SHA-256 of the suite and both keys.</li>
         </ul>
         <h3>What it costs</h3>
         <Table caption="Table 1. Size and speed of the two schemes" head={["", "Ed25519", "ML-DSA-65", "Both"]} rows={[
@@ -268,13 +268,14 @@ export const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
     id: "tests", title: "How it is tested",
     body: (
       <>
-        <p>The rules in this paper are covered by 78 automated tests, which run on every change. They use the real server over HTTP, with Pi's own service replaced by a stand-in. No test has yet moved real Pi.</p>
+        <p>The rules in this paper are covered by 82 automated tests, which run on every change. They use the real server over HTTP, with Pi's own service replaced by a stand-in. No test has yet moved real Pi.</p>
         <Table caption="Table 7. What the tests cover" head={["Area", "Tests", "Examples"]} rows={[
           ["Payments and locks", 18, "Changed amounts refused, lost replies recovered, finishing twice is safe"],
           ["Escrow, records and payouts", 14, "Disputes, silence, refunds, one payout for each job"],
           ["Bidding and rounds", 12, "Offers and limits respected, late and offline agents handled"],
           ["Shared mesh", 11, "Bids at the same moment are all kept, nobody can act from outside"],
           ["Connectors", 8, "Places understood, distance priced, unsigned awards ignored"],
+          ["Agent ids", 4, "One key for each id, and nobody can take over another agent's record"],
           ["Example agents", 2, "The code on our site answers all three messages, and survives bad ones"],
           ["Guided example", 4, "One task from quotes to payout or refund"],
           ["Split and AI tools", 4, "Shares add up to the whole, tools answer correctly"],
