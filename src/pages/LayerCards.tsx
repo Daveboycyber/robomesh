@@ -2,7 +2,7 @@
 
 const rings = [14, 24, 34, 44, 54, 64, 74];
 
-const CARDS = [
+export const CARDS = [
   {
     id: "connect", name: "Connect",
     art: (
@@ -61,7 +61,7 @@ export function LayerCards() {
   return (
     <ul className="lc">
       {CARDS.map(({ id, name, art }) => (
-        <li key={id} className={`lc-${id}`}><a href={`/technology/#${id}`}><span className="art" aria-hidden="true">{art}</span><strong>{name}</strong></a></li>
+        <li key={id} className={`lc-${id}`}><a href={`/technology/#${id}`}><span className="art lart" aria-hidden="true">{art}</span><strong>{name}</strong></a></li>
       ))}
     </ul>
   );

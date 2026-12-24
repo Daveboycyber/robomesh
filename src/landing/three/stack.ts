@@ -4,13 +4,17 @@ import {
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { createStage, ease, paint } from "./stage";
 
-export interface Stack { choose(layer: number): void; dispose(): void }
+export interface Stack {
+  /** Bring a layer out. `close` opens the tower up and takes the camera to that layer. */
+  choose(layer: number, close?: boolean): void;
+  dispose(): void;
+}
 
-const GAP = 1.12, SIDE = 4.3;
+const GAP = 1.12, OPEN = 2.5, SIDE = 4.3;
 
 /** The five layers under every job, with a robot standing on them. The chosen layer slides out in orange. */
 export function createStack(host: HTMLElement): Stack {
-  let chosen = 0;
+  let chosen = 0, near = false, gap = GAP, zoom = 0, level = 3.75;
   const black = new MeshStandardMaterial({ color: 0x101010, roughness: 0.45, metalness: 0.2 });
   const pale = new MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.4 });
 
@@ -59,18 +63,23 @@ export function createStack(host: HTMLElement): Stack {
   });
 
   const stage = createStage(host, ({ camera, size, robots, look, floor }, t, dt) => {
+    gap = ease(gap, near ? OPEN : GAP, 3.5, dt);
+    zoom = ease(zoom, near ? 1 : 0, 3.5, dt);
+    level = ease(level, near ? 0.6 + chosen * OPEN : 3.75, 3.5, dt);
     layers.forEach((layer, i) => {
       const on = i === chosen;
       layer.heat = ease(layer.heat, on ? 1 : 0, 6, dt);
       paint(layer.skin, layer.heat);
-      layer.group.position.set(layer.heat * 0.75, 0.32 + i * GAP + Math.sin(t * 1.1 + i * 0.7) * 0.035, layer.heat * 0.75);
+      layer.group.position.set(layer.heat * (0.75 - zoom * 0.45), 0.32 + i * gap + Math.sin(t * 1.1 + i * 0.7) * 0.035, layer.heat * 0.75);
     });
     const rider = robots.find((r) => r.id === "kite")!.group;
-    rider.position.set(-0.15 + layers[4].heat * 0.75, 0.49 + 4 * GAP + Math.sin(t * 1.1 + 2.8) * 0.035, -0.15 + layers[4].heat * 0.75);
+    rider.position.set(-0.15 + layers[4].heat * 0.75, 0.49 + 4 * gap + Math.sin(t * 1.1 + 2.8) * 0.035, -0.15 + layers[4].heat * 0.75);
     rider.rotation.y = 0.75 + look.x * 0.2;
-    const far = Math.max(1, 0.95 / (size.w / size.h));
-    camera.position.set(10.4 * far + look.x * 0.6, 3.3 + 6.6 * far + look.y * 0.3, 12.3 * far);
-    camera.lookAt(0.2, 3.75, 0.2);
+    const far = Math.max(1, 0.95 / (size.w / size.h)) * (1 - zoom * 0.27);
+    const turn = zoom * (0.12 * Math.sin(t * 0.3) + look.x * 0.12);
+    camera.position.set(
+      10.4 * far + look.x * 0.6 - turn * 9, level - 0.45 + (6.6 - zoom * 0.6) * far + look.y * 0.3, 12.3 * far + turn * 9);
+    camera.lookAt(0.2, level, 0.2);
     floor.uniforms.uRipple.value = 0.6;
     floor.uniforms.uRadius.value = (t * 2.4) % 14;
   });
@@ -78,7 +87,7 @@ export function createStack(host: HTMLElement): Stack {
   stage.scene.add(...layers.map((l) => l.group));
 
   return {
-    choose(layer) { chosen = layer; if (stage.still) stage.draw(); },
+    choose(layer, close = false) { chosen = layer; near = close; if (stage.still) stage.draw(); },
     dispose() {
       for (const m of [black, pale, ...layers.map((l) => l.skin)]) m.dispose();
       stage.dispose();

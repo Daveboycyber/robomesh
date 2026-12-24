@@ -58,10 +58,9 @@ function Meet() {
         <p className="lead">RoboMesh is the company behind the mesh: one open place for robots and AI agents to find work, agree on a price and get paid, whoever made them.</p>
         <div className="actions-row">
           <a className="btn primary big" href="/whitepaper/">Read the whitepaper</a>
-          <a className="text-link" href="#ask">Ask Kite-3 about us</a>
         </div>
       </div>
-      <div className="talk" id="ask">
+      <div className="talk">
         <p className="bubble" role="status" key={at}>{ASK[at][1]}</p>
         <div className="asks" role="group" aria-label="Ask about RoboMesh">
           {ASK.map(([question], i) => (

@@ -62,51 +62,51 @@
 .lc a { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 16px 20px; overflow: hidden; transition: border-radius 0.5s cubic-bezier(0.2, 0.9, 0.2, 1), transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1); }
 .lc strong { position: relative; font-size: clamp(20px, 2.1vw, 30px); font-stretch: 118%; font-weight: 700; line-height: 1; letter-spacing: -0.035em; }
 .preview .lc .art { position: absolute; inset: 0; color: inherit; }
-.unfold .lc svg { width: 100%; height: 100%; overflow: visible; }
+.lart svg { width: 100%; height: 100%; overflow: visible; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .lc a:is(:hover, :focus-visible) { z-index: 1; transform: scale(1.035) rotate(-1deg); }
 .lc a:hover :is(.print, .dial, .orbit, .price, .plug, .flash) { animation-duration: 1.6s !important; }
 
 .lc-connect a { border-radius: 70px 24px 70px 24px; background: #0a0a0a; color: #fff; padding-left: 34px; }
 .lc-connect a:hover { border-radius: 24px 70px 24px 70px; }
-.unfold .lc .wire { stroke: #6d6d6a; stroke-width: 6; }
-.unfold .lc .plug { fill: var(--orange); stroke: none; animation: plug 2.8s cubic-bezier(0.6, 0, 0.2, 1) infinite; }
-.unfold .lc .socket { fill: #fff; stroke: none; }
-.unfold .lc .pin { stroke: var(--orange); stroke-width: 6; } .unfold .lc .slit { stroke: #0a0a0a; stroke-width: 7; stroke-linecap: butt; }
-.unfold .lc .flash { stroke: var(--orange); stroke-width: 4; transform-origin: 165px 40px; animation: flash 2.8s ease-out infinite; }
+.lart.lart .wire { stroke: #6d6d6a; stroke-width: 6; }
+.lart.lart .plug { fill: var(--orange); stroke: none; animation: plug 2.8s cubic-bezier(0.6, 0, 0.2, 1) infinite; }
+.lart.lart .socket { fill: #fff; stroke: none; }
+.lart.lart .pin { stroke: var(--orange); stroke-width: 6; } .lart.lart .slit { stroke: #0a0a0a; stroke-width: 7; stroke-linecap: butt; }
+.lart.lart .flash { stroke: var(--orange); stroke-width: 4; transform-origin: 165px 40px; animation: flash 2.8s ease-out infinite; }
 @keyframes plug { 0%, 12% { transform: translateX(-34px); } 40%, 84% { transform: translateX(26px); } 100% { transform: translateX(-34px); } }
 @keyframes flash { 0%, 36% { opacity: 0; transform: scale(0.6); } 44% { opacity: 1; transform: scale(1); } 60%, 100% { opacity: 0; transform: scale(1.2); } }
 
 .lc-identity a { border-radius: 26px 26px 90px 26px; background: #fff; }
 .lc-identity a:hover { border-radius: 90px 26px 26px 26px; }
 .preview .lc-identity .art { inset: -16% -12% 32% 12%; }
-.unfold .lc .print { stroke: #0a0a0a; stroke-width: 5; transform-origin: 80px 80px; animation: turnround linear infinite; }
-.unfold .lc .scan { stroke: var(--orange); stroke-width: 5; animation: scan 2.6s ease-in-out infinite alternate; }
+.lart.lart .print { stroke: #0a0a0a; stroke-width: 5; transform-origin: 80px 80px; animation: turnround linear infinite; }
+.lart.lart .scan { stroke: var(--orange); stroke-width: 5; animation: scan 2.6s ease-in-out infinite alternate; }
 @keyframes turnround { to { transform: rotate(360deg); } }
 @keyframes scan { from { transform: translateY(-62px); } to { transform: translateY(62px); } }
 
 .preview .lc-bidding .art { left: 40%; }
 .lc-bidding a { background: var(--orange); clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); border-radius: 26px; }
-.unfold .lc .price { fill: #0a0a0a; stroke: none; transform-origin: 0 130px; animation: price 3.2s cubic-bezier(0.6, 0, 0.2, 1) infinite alternate; }
-.unfold .lc .price:nth-child(odd) { fill: #fff; }
-.unfold .lc .fall { display: none; }
+.lart.lart .price { fill: #0a0a0a; stroke: none; transform-origin: 0 130px; animation: price 3.2s cubic-bezier(0.6, 0, 0.2, 1) infinite alternate; }
+.lart.lart .price:nth-child(odd) { fill: #fff; }
+.lart.lart .fall { display: none; }
 @keyframes price { 0%, 15% { transform: scaleY(1); } 100% { transform: scaleY(0.22); } }
 
 .lc-escrow a { border-radius: 100px 26px 26px 26px; background: #d9d9d5; }
 .lc-escrow a:hover { border-radius: 26px 26px 26px 100px; }
 .preview .lc-escrow .art { inset: -6% -20% 0 40%; }
-.unfold .lc .rim { fill: #0a0a0a; stroke: none; } .unfold .lc .bolt { stroke: #0a0a0a; stroke-width: 15; }
-.unfold .lc .dial { transform-origin: 85px 85px; animation: dial 7s cubic-bezier(0.7, 0, 0.3, 1) infinite; }
-.unfold .lc .coin circle { fill: var(--orange); stroke: none; }
-.unfold .lc .coin text { fill: #0a0a0a; stroke: none; font: 720 27px var(--font); }
+.lart.lart .rim { fill: #0a0a0a; stroke: none; } .lart.lart .bolt { stroke: #0a0a0a; stroke-width: 15; }
+.lart.lart .dial { transform-origin: 85px 85px; animation: dial 7s cubic-bezier(0.7, 0, 0.3, 1) infinite; }
+.lart.lart .coin circle { fill: var(--orange); stroke: none; }
+.lart.lart .coin text { fill: #0a0a0a; stroke: none; font: 720 27px var(--font); }
 @keyframes dial { 0%, 10% { transform: rotate(0); } 35%, 45% { transform: rotate(135deg); } 65%, 75% { transform: rotate(45deg); } 100% { transform: rotate(360deg); } }
 
 .lc-teamwork a { border-radius: 26px 26px 100px 26px; background: #0a0a0a; color: #fff; }
 .lc-teamwork a:hover { border-radius: 26px 100px 26px 26px; }
 .preview .lc-teamwork .art { inset: -4% 0 24% 26%; }
-.unfold .lc .orbit { transform-origin: 85px 75px; animation: turnround 16s linear infinite; }
-.unfold .lc .bond { stroke: #5a5a58; stroke-width: 3; }
-.unfold .lc .mate { fill: #fff; stroke: none; } .unfold .lc .boss { fill: var(--orange); stroke: none; }
-.unfold .lc .eyes { stroke: #0a0a0a; stroke-width: 5; }
+.lart.lart .orbit { transform-origin: 85px 75px; animation: turnround 16s linear infinite; }
+.lart.lart .bond { stroke: #5a5a58; stroke-width: 3; }
+.lart.lart .mate { fill: #fff; stroke: none; } .lart.lart .boss { fill: var(--orange); stroke: none; }
+.lart.lart .eyes { stroke: #0a0a0a; stroke-width: 5; }
 
 .pv-news { display: grid; gap: 8px; grid-auto-rows: 1fr; }
 .pv-news a { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; gap: 18px; height: 100%; padding: 10px; border-radius: 15px; background: #fff; }
