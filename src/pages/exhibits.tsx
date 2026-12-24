@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { MachineIcon } from "@/brand/Machines";
 import { bidValue, split } from "@/lib/technology";
-import type { Agent } from "@/types";
 
 /* One dark screen per technology. Each runs the real rule, on made-up jobs. */
 
-type Drawn = Pick<Agent, "capabilities" | "look">;
-const look = (kind: NonNullable<Agent["look"]>): Drawn => ({ capabilities: [], look: kind });
+/** A 3D picture lit for a dark panel: black parts are lifted to grey so they show. */
+type Model = "kite" | "atlas" | "harbor" | "forge" | "nimbus" | "turtlebot4" | "agent" | "mesh";
+const picture = (model: Model) => `/robots/dark/${model}.webp`;
+const Model3D = ({ of, size }: { of: Model; size: number }) =>
+  <img className="model3d" src={picture(of)} alt="" width={size} height={size} decoding="async" />;
+
 const pi = (n: number) => `${n.toFixed(n && Math.abs(n * 100 - Math.round(n * 100)) > 1e-6 ? 4 : 2)} Pi`;
 
 function Pick<T extends string>({ label, options, value, set }: { label: string; options: readonly T[]; value: NoInfer<T>; set: (v: NoInfer<T>) => void }) {
@@ -19,24 +21,26 @@ function Pick<T extends string>({ label, options, value, set }: { label: string;
 
 /* 1. Connect */
 const ROUTES = {
-  "ROS 2": { kind: "disc", name: "A Nav2 robot", via: "ROS 2 connector", does: "Turns the job into a navigation goal, sent through rosbridge.", state: "Checked in simulators" },
-  PX4: { kind: "drone", name: "A PX4 drone", via: "PX4 connector", does: "Turns the job into a flight, flown through MAVSDK.", state: "Checked in simulators" },
-  A2A: { kind: "agent", name: "A software agent", via: "A2A bridge", does: "Passes the job on as an Agent2Agent message, version 1.0 or 0.3.", state: "Checked with a sample agent" },
-  "Your own": { kind: "arm", name: "Anything else", via: "Three messages", does: "Answer them from one web address. The example is a single file.", state: "Open protocol" },
+  "ROS 2": { model: "turtlebot4", name: "A Nav2 robot", via: "ROS 2 connector", does: "Turns the job into a navigation goal, sent through rosbridge.", state: "Checked in simulators" },
+  PX4: { model: "nimbus", name: "A PX4 drone", via: "PX4 connector", does: "Turns the job into a flight, flown through MAVSDK.", state: "Checked in simulators" },
+  A2A: { model: "agent", name: "A software agent", via: "A2A bridge", does: "Passes the job on as an Agent2Agent message, version 1.0 or 0.3.", state: "Checked with a sample agent" },
+  "Your own": { model: "forge", name: "Anything else", via: "Three messages", does: "Answer them from one web address. The example is a single file.", state: "Open protocol" },
 } as const;
 
 export function ConnectScreen() {
   const [at, setAt] = useState<keyof typeof ROUTES>("ROS 2");
   const r = ROUTES[at];
+  // Have every picture ready, so changing the choice never shows a gap.
+  useEffect(() => { Object.values(ROUTES).forEach((route) => { new Image().src = picture(route.model); }); }, []);
   return (
     <>
       <Pick label="Kind of machine" options={Object.keys(ROUTES) as (keyof typeof ROUTES)[]} value={at} set={setAt} />
       <div className="route" key={at}>
-        <figure><MachineIcon agent={look(r.kind)} size={190} /><figcaption>{r.name}</figcaption></figure>
-        <i aria-hidden="true" />
+        <figure><Model3D of={r.model} size={200} /><figcaption>{r.name}</figcaption></figure>
+        <i aria-hidden="true"><b /><b /><b /></i>
         <div className="via"><strong>{r.via}</strong><p>{r.does}</p></div>
-        <i aria-hidden="true" />
-        <figure><div className="meshmark" aria-hidden="true">{Array.from({ length: 9 }, (_, n) => <b key={n} />)}</div><figcaption>The mesh</figcaption></figure>
+        <i aria-hidden="true"><b /><b /><b /></i>
+        <figure><Model3D of="mesh" size={200} /><figcaption>The mesh</figcaption></figure>
       </div>
       <p className="note">{r.state}</p>
     </>
@@ -108,9 +112,9 @@ export function IdentityScreen() {
 
 /* 3. Bidding */
 const BIDDERS = [
-  { name: "Atlas-7", kind: "mover", price: 0.8, score: 40 },
-  { name: "Kite-3", kind: "courier", price: 0.9, score: 90 },
-  { name: "Harbor", kind: "crane", price: 1.05, score: 75 },
+  { name: "Atlas-7", model: "atlas", price: 0.8, score: 40 },
+  { name: "Kite-3", model: "kite", price: 0.9, score: 90 },
+  { name: "Harbor", model: "harbor", price: 1.05, score: 75 },
 ] as const;
 
 export function BiddingScreen() {
@@ -134,7 +138,7 @@ export function BiddingScreen() {
         <ol className="rank">
           {ranked.map((b, i) => (
             <li key={b.name} className={i === 0 ? "first" : ""}>
-              <MachineIcon agent={look(b.kind)} size={68} />
+              <Model3D of={b.model} size={68} />
               <strong>{b.name}</strong>
               <span>{b.price.toFixed(2)} Pi</span>
               <em>{b.value.toFixed(2)}</em>
@@ -184,9 +188,9 @@ export function EscrowScreen() {
 /* 5. Teamwork */
 const JOB = 0.82;
 const HELP = [
-  { what: "Scan the route", who: "Nimbus", kind: "drone", offer: 0.2 },
-  { what: "Open the crate", who: "Forge", kind: "arm", offer: 0.3 },
-  { what: "Lift it off the truck", who: "Harbor", kind: "crane", offer: 0.4 },
+  { what: "Scan the route", who: "Nimbus", model: "nimbus", offer: 0.2 },
+  { what: "Open the crate", who: "Forge", model: "forge", offer: 0.3 },
+  { what: "Lift it off the truck", who: "Harbor", model: "harbor", offer: 0.4 },
 ] as const;
 
 export function TeamScreen() {
@@ -206,7 +210,7 @@ export function TeamScreen() {
   return (
     <div className="two">
       <div className="lead-bot">
-        <MachineIcon agent={look("courier")} size={190} />
+        <Model3D of="kite" size={200} />
         <h3>Kite-3 won a job for {JOB.toFixed(2)} Pi</h3>
         <p role="status">{refused || (hired.length ? `It has offered ${spent.toFixed(2)} Pi to others and has ${(JOB - spent).toFixed(2)} Pi left.` : "It is doing all of the work itself.")}</p>
         <i className="budget"><b style={{ width: `${(spent / JOB) * 100}%` }} /></i>
@@ -214,7 +218,7 @@ export function TeamScreen() {
       <ul className="help">
         {HELP.map((h) => (
           <li key={h.who} className={hired.includes(h.who) ? "on" : ""}>
-            <MachineIcon agent={look(h.kind)} size={68} />
+            <Model3D of={h.model} size={68} />
             <div><strong>{h.what}</strong><span>{h.who}, {h.offer.toFixed(2)} Pi</span></div>
             <button type="button" className="btn small" aria-label={`${hired.includes(h.who) ? "Remove" : "Hire"} ${h.who}`} onClick={() => toggle(h)}>{hired.includes(h.who) ? "Remove" : "Hire"}</button>
           </li>

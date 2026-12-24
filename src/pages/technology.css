@@ -76,17 +76,17 @@
 .ctrl input { width: 100%; height: 36px; margin: 0; accent-color: var(--orange); cursor: pointer; }
 
 /* Connect */
-.route { display: grid; grid-template-columns: auto minmax(24px, 1fr) minmax(0, 300px) minmax(24px, 1fr) auto; align-items: center; gap: 18px; }
+.route { display: grid; grid-template-columns: minmax(0, 200px) minmax(44px, 1fr) minmax(180px, 300px) minmax(44px, 1fr) minmax(0, 200px); align-items: center; gap: 14px; }
 .route figure { display: grid; justify-items: center; }
 .route figcaption { color: var(--steel); }
-.route > i { height: 4px; border-radius: 2px; background: radial-gradient(circle, var(--orange) 2px, transparent 2.4px) 0 50% / 14px 4px; animation: along 0.9s linear infinite; }
-@keyframes along { to { background-position: 14px 50%; } }
+.route > i { display: flex; justify-content: space-between; overflow: hidden; }
+.route > i b { flex: none; width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #ffc3a6, var(--orange) 46%, #a92f05); animation: pass 1.2s ease-in-out infinite; }
+.route > i b:nth-child(2) { animation-delay: 0.16s; } .route > i b:nth-child(3) { animation-delay: 0.32s; }
+@keyframes pass { 0%, 60%, 100% { transform: scale(0.62); } 25% { transform: scale(1); } }
+.model3d { display: block; max-width: 100%; height: auto; object-fit: contain; }
 .via { padding: 24px; border-radius: 20px; background: #fff; color: #0a0a0a; }
 .via strong { font-size: 22px; font-stretch: 110%; }
 .via p { margin-top: 6px; color: #4a4a48; }
-.meshmark { display: grid; grid-template-columns: repeat(3, 16px); place-content: center; gap: 26px; width: 170px; height: 190px; }
-.meshmark b { width: 16px; height: 16px; border-radius: 50%; background: #fff; }
-.meshmark b:nth-child(4) { background: var(--orange); }
 
 /* Identity */
 .verdict { padding: 28px; border-radius: 22px; background: #fff; color: #0a0a0a; transition: background 0.2s; }
@@ -104,7 +104,6 @@
 .rank span { color: var(--steel); }
 .rank em { font-style: normal; font-weight: 700; font-size: 25px; text-align: right; }
 .rank .first { background: #fff; color: #0a0a0a; --l: #dededb; }
-.rank .first .machine { --l: #dededb; --rr: #b9b9b6; --t: #fff; --s: #111; }
 .rank .first span { color: #4a4a48; }
 .rank + .note { margin-top: 18px; }
 
@@ -162,11 +161,9 @@
   .odd .tile-list, .odd .tile-fact.c { order: 0; }
   .above > div { grid-template-columns: minmax(0, 1fr); } .above a { gap: 30px; }
   .rank li { grid-template-columns: 52px minmax(0, 1fr) auto 50px; gap: 10px; padding-right: 14px; }
-  .rank .machine-icon, .help .machine-icon { width: 52px; height: 52px; }
+  .rank .model3d, .help .model3d { width: 52px; height: 52px; }
 }
 @media (max-width: 760px) {
   .route { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; gap: 10px; }
-  .route > i { width: 4px; height: 34px; background: radial-gradient(circle, var(--orange) 2px, transparent 2.4px) 50% 0 / 4px 14px; animation-name: down; }
-  .meshmark { height: 130px; gap: 18px; }
+  .route > i { flex-direction: column; height: 48px; }
 }
-@keyframes down { to { background-position: 50% 14px; } }
