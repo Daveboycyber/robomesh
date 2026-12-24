@@ -24,11 +24,11 @@ export function SimulatedPay({ task, agentName, username, onAuthorize, onClose }
       <div className="pay proof">
         <Simulated />
         <p>
-          <strong>{pi(s.amount)} authorized and held by RoboMesh</strong>
-          <span>Check the evidence. Accept it to pay {agentName}'s owner, or reject it to get your Pi back.</span>
+          <strong>{pi(s.amount)} approved and held by RoboMesh</strong>
+          <span>Look at the report above. Accept it to pay {agentName}'s owner, or reject it to get your Pi back.</span>
         </p>
         <div className="task-actions">
-          <button type="button" className="btn small" onClick={() => onClose(true)}>Accept and pay</button>
+          <button type="button" className="btn small primary" onClick={() => onClose(true)}>Accept and pay</button>
           <button type="button" className="btn small plain" onClick={() => onClose(false)}>Reject the work</button>
         </div>
       </div>
@@ -42,8 +42,8 @@ export function SimulatedPay({ task, agentName, username, onAuthorize, onClose }
         <p>
           <strong>{refunded ? `Rejected. ${pi(s.refund)} refunded to you` : `Paid out to ${agentName}'s owner`}</strong>
           {refunded
-            ? <span>Here the agent accepts the refund. A real agent can refuse, and then RoboMesh decides.</span>
-            : <span>{pi(s.physical)} physical, {pi(s.compute)} compute, {pi(s.fee)} RoboMesh fee</span>}
+            ? <span>Here the robot accepts the refund. A real one can refuse, and then RoboMesh decides.</span>
+            : <span>{pi(s.physical + s.compute)} to the owner ({pi(s.physical)} for the robot, {pi(s.compute)} for computing), and {pi(s.fee)} RoboMesh fee</span>}
         </p>
       </div>
     );
@@ -53,7 +53,7 @@ export function SimulatedPay({ task, agentName, username, onAuthorize, onClose }
       <>
         {declined ? <p className="blocked">You declined. Nothing was authorized.</p> : null}
         <button type="button" className="btn primary wide" onClick={() => { setAsking(true); setDeclined(false); }}>
-          Settle {pi(task.amount)} (simulated)
+          Pay {pi(task.amount)} (simulated)
         </button>
       </>
     );
@@ -61,15 +61,15 @@ export function SimulatedPay({ task, agentName, username, onAuthorize, onClose }
   return (
     <div className="pay proof" role="group" aria-label="Authorize the payment">
       <Simulated />
-      <p><strong>Authorize {pi(task.amount)}?</strong><span>In Pi Browser, your Pi wallet asks you this.</span></p>
+      <p><strong>Approve paying {pi(task.amount)}?</strong><span>In Pi Browser, your Pi wallet asks you this.</span></p>
       <dl className="spend">
         <div><dt>From</dt><dd>{username ? `@${username}'s Pi wallet` : "Your Pi wallet"}</dd></div>
         <div><dt>To</dt><dd>RoboMesh, held until you accept the work</dd></div>
         <div><dt>For</dt><dd>{task.title}, by {agentName}</dd></div>
-        <div><dt>Your limit</dt><dd>{pi(task.counterAmount ?? task.offer ?? task.amount)} for this task</dd></div>
+        <div><dt>Your limit</dt><dd>{pi(task.counterAmount ?? task.offer ?? task.amount)} for this job</dd></div>
       </dl>
       <div className="task-actions">
-        <button type="button" className="btn small" onClick={onAuthorize}>Approve {pi(task.amount)}</button>
+        <button type="button" className="btn small primary" onClick={onAuthorize}>Approve {pi(task.amount)}</button>
         <button type="button" className="btn small plain" onClick={() => { setAsking(false); setDeclined(true); }}>Decline</button>
       </div>
     </div>

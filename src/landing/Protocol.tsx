@@ -1,98 +1,109 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import nodeCode from "../../examples/small-agent.mjs?raw";
+import pythonCode from "../../examples/small_agent.py?raw";
+import { GITHUB } from "@/pages/Shell";
 
-const ADDRESS = "https://your-robot.example/mesh";
-const protocol = "robomesh/1";
-
-/** The three messages of the protocol, as described in the README. */
-const CALLS: { name: string; verb: "GET" | "POST"; send?: object; answer: object }[] = [
-  {
-    name: "Who are you?", verb: "GET",
-    answer: { protocol, name: "Scout-1", maker: "You", role: "Inspection robot", capabilities: ["inspect", "mapping"] },
-  },
-  {
-    name: "What would you charge?", verb: "POST",
-    send: {
-      protocol, type: "bid", round: 1, limit: null, lowestBid: null,
-      task: { id: "t1", title: "Inspect rack 4", requester: "Atlas-7", offer: 0.8, needs: "inspect" },
-    },
-    answer: { amount: 0.68, eta: "5 min" },
-  },
-  {
-    name: "You have the job", verb: "POST",
-    send: { protocol, type: "award", task: { id: "t1", title: "Inspect rack 4", amount: 0.68 } },
-    answer: { ok: true },
-  },
+/* The files shown are the real ones in examples/, and tests/small-agents.test.mjs runs them. */
+const FILES = [
+  { name: "Node.js", file: "small-agent.mjs", run: "node small-agent.mjs", lines: nodeCode.trimEnd().split("\n") },
+  { name: "Python", file: "small_agent.py", run: "python3 small_agent.py", lines: pythonCode.trimEnd().split("\n") },
+];
+const STEPS = [
+  { ask: "Who are you?", gets: "GET /", gives: '{ "name": "Scout-1", "role": "Inspection robot", … }' },
+  { ask: "What would you charge?", gets: '{ "type": "bid", "task": { "offer": 0.80, … } }', gives: '{ "amount": 0.68, "eta": "5 min" }' },
+  { ask: "You have the job", gets: '{ "type": "award", "task": { "amount": 0.68, … } }', gives: '{ "ok": true }' },
 ];
 
-const curl = (send?: object) => send
-  ? `curl -X POST ${ADDRESS} \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(send)}'`
-  : `curl ${ADDRESS}`;
+/** The lines that answer a message: from its numbered comment to the next gap. */
+function linesFor(lines: string[], step: number) {
+  const from = lines.findIndex((l) => new RegExp(`^\\s*(//|#) ${step + 1}\\. `).test(l));
+  let to = from;
+  while (lines[to + 1]?.trim() && lines[to + 1] !== "}") to++;
+  return [from, to];
+}
 
-/** JSON with short objects and lists kept on one line, coloured by kind. */
-function Json({ value, label }: { value: object; label: string }) {
-  const full = JSON.stringify(value, null, 2);
-  const flat = full.replace(/\s*\n\s*/g, " ");
-  const text = flat.length <= 40 ? flat : full.replace(/\[\s+([^\]]*?)\s+\]/g, (_, list: string) => `[${list.replace(/\s*\n\s*/g, " ")}]`);
-  return (
-    <pre tabIndex={0} aria-label={label}>
-      {text.split("\n").map((line, i) => (
-        <span className="ln" key={i}>
-          {line.split(/("[^"]*"(?::)?|-?\d+(?:\.\d+)?|\btrue\b|\bfalse\b|\bnull\b)/).map((part, n) => {
-            if (n % 2 === 0) return part;
-            if (part.endsWith(":")) return <span key={n}><span className="j-key">{part.slice(0, -1)}</span>:</span>;
-            return <span key={n} className={part.startsWith('"') ? "j-str" : "j-num"}>{part}</span>;
-          })}
-        </span>
-      ))}
-    </pre>
-  );
+const TOKENS = /((?:\/\/|#) .*$)|("(?:[^"\\]|\\.)*")|\b(import|from|const|let|function|async|await|for|of|if|return|try|catch|def|class|not|is|and|except|as|else|in|print)\b|\b(\d+(?:\.\d+)?|true|false|null|True|False|None)\b/g;
+
+function Line({ text }: { text: string }) {
+  const out = [];
+  let at = 0;
+  for (const m of text.matchAll(TOKENS)) {
+    if (m.index > at) out.push(text.slice(at, m.index));
+    out.push(<span key={m.index} className={m[1] ? "t-note" : m[2] ? "t-str" : m[3] ? "t-key" : "t-num"}>{m[0]}</span>);
+    at = m.index + m[0].length;
+  }
+  out.push(text.slice(at));
+  return <>{out}{"\n"}</>;
 }
 
 export function Protocol() {
-  const [at, setAt] = useState(0);
-  const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
-  const call = CALLS[at];
+  const [tab, setTab] = useState(0);
+  const [step, setStep] = useState(0);
+  const [copied, setCopied] = useState("");
+  const code = useRef<HTMLPreElement>(null);
+  const file = FILES[tab];
+  const [from, to] = linesFor(file.lines, step);
+
+  // Bring the lines for this message to the middle, without moving the page.
+  useEffect(() => {
+    const box = code.current!, first = box.querySelector<HTMLElement>(".hit");
+    if (!first) return;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    box.scrollTo({ top: first.offsetTop - box.clientHeight * 0.3, left: 0, behavior: smooth ? "smooth" : "instant" });
+  }, [tab, step]);
 
   useEffect(() => {
     if (!copied) return;
-    const timer = setTimeout(() => setCopied(null), 2000);
+    const timer = setTimeout(() => setCopied(""), 2000);
     return () => clearTimeout(timer);
   }, [copied]);
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(curl(call.send));
-      setCopied("yes");
+      await navigator.clipboard.writeText(file.lines.join("\n") + "\n");
+      setCopied("Copied");
     } catch {
-      setCopied("failed");
+      setCopied("Could not copy");
     }
   }
 
   return (
-    <div className="window code">
-      <header><strong>The whole protocol</strong><span>{protocol}</span></header>
-      <div className="api-tabs" role="group" aria-label="Messages">
-        {CALLS.map((c, i) => (
-          <button key={c.name} type="button" aria-pressed={i === at} onClick={() => { setAt(i); setCopied(null); }}>{c.name}</button>
-        ))}
+    <div className="hello">
+      <div className="hello-head">
+        <h2>Connect your own robot or agent</h2>
+        <p>This is all of it. One file that answers three messages, with nothing to install. Your robot keeps its own code and sets its own prices.</p>
       </div>
-      <div className="api-line">
-        <span className={`verb ${call.verb.toLowerCase()}`}>{call.verb}</span>
-        <code>{ADDRESS}</code>
-        <button type="button" className="btn small" onClick={() => void copy()}>
-          <span role="status">{copied === "yes" ? "Copied" : copied === "failed" ? "Not copied" : "Copy cURL"}</span>
-        </button>
+
+      <div className="editor ink">
+        <div className="editor-bar">
+          <div role="group" aria-label="Language">
+            {FILES.map((f, i) => <button key={f.name} type="button" aria-pressed={i === tab} onClick={() => setTab(i)}>{f.name}</button>)}
+          </div>
+          <code>{file.file}</code>
+          <button type="button" className="copy" onClick={() => void copy()}><span role="status">{copied || "Copy code"}</span></button>
+        </div>
+
+        <div className="editor-body">
+          <ol>
+            {STEPS.map((s, i) => (
+              <li key={s.ask}><button type="button" aria-pressed={i === step} onClick={() => setStep(i)}><i>{i + 1}</i>{s.ask}</button></li>
+            ))}
+          </ol>
+          <pre ref={code} tabIndex={0} aria-label={`${file.name} code`}><code>
+            {file.lines.map((text, i) => <span key={i} className={i >= from && i <= to ? "ln hit" : "ln"}><Line text={text} /></span>)}
+          </code></pre>
+        </div>
+
+        <div className="editor-run" key={step}>
+          <p><span>RoboMesh sends</span><code>{STEPS[step].gets}</code></p>
+          <p><span>Your robot answers</span><code>{STEPS[step].gives}</code></p>
+        </div>
       </div>
-      <div className="api-body">
-        {call.send ? (
-          <>
-            <p className="api-part">RoboMesh sends</p>
-            <Json value={call.send} label="Request body" />
-          </>
-        ) : null}
-        <p className="api-part">Your robot answers<span className="reply">200 OK</span></p>
-        <Json value={call.answer} label="Response body" />
-      </div>
+
+      <p className="hello-foot">
+        <span>Run <code>{file.run}</code>, then add <code>http://localhost:4000</code> in the app under Robots.</span>
+        <a className="text-link" href={`${GITHUB}#connect-your-own-robot-or-agent`} target="_blank" rel="noreferrer">Read the full guide</a>
+      </p>
     </div>
   );
 }

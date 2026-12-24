@@ -21,6 +21,8 @@ import type { Action } from "@/lib/sharedMesh";
 import { loadDemo, saveDemo, type Demo } from "@/lib/storage";
 import * as simulate from "@/lib/simulate";
 import { guidedExample, withBidders } from "@/lib/example";
+import { guide } from "@/lib/guide";
+import { skillName } from "@/lib/skills";
 import { useSettlement } from "@/lib/useSettlement";
 import { useSharedMesh } from "@/lib/useSharedMesh";
 import type { Agent, Operator, Task } from "@/types";
@@ -37,6 +39,7 @@ export default function App() {
   const { agents, tasks, ledger } = demo;
   const [tab, setTab] = useState<Tab>("mesh");
   const [selectedId, setSelectedId] = useState("atlas");
+  const [openJob, setOpenJob] = useState<string | null>(() => tasks.find((t) => guide(t, agents).yours)?.id ?? null);
   const [capabilityFilter, setCapabilityFilter] = useState("");
   const [operator, setOperator] = useState<Operator | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
@@ -178,7 +181,7 @@ export default function App() {
     setAuthBusy(false);
     if (!result.ok) {
       const browser = result.reason === "browser";
-      setNotice({ text: browser ? `${result.error} Everything except paying works here.` : result.error, browser });
+      setNotice({ text: browser ? `${result.error} Everything except paying works here too.` : result.error, browser });
     }
   }
 
@@ -228,9 +231,9 @@ export default function App() {
 
   const need = capabilityFilter.trim();
   const blocked = selected.status === "offline"
-    ? `${selected.name} is offline. Bring it online or pick another agent.`
+    ? `${selected.name} is switched off. Choose another robot above, or switch it on under the map.`
     : !mesh.matching(agents, selected.id, need).length
-      ? need ? `No other agent can do “${need}”. Clear the capability filter or add one.` : "Add another agent first, so there is someone to ask."
+      ? need ? `No other robot that is free can do “${skillName(need)}”. Choose another skill, or add a robot.` : "Add another robot first, so there is someone to ask."
       : undefined;
   const workerOf = (t: Task) => agents.find((a) => a.id === t.awardedTo);
   /** No Pi moves for a simulated agent, or for anyone while live payments are off. */
@@ -258,15 +261,21 @@ export default function App() {
   }
 
   const elsewhere = sharing ? shared.tasks.filter((t) => t.status === "open" && !tasks.some((m) => m.shared?.id === t.id)).slice(0, 5) : [];
-  const openTasks = tasks.filter((t) => !["settled", "refunded", "cancelled"].includes(t.status)).length;
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "mesh", label: "Mesh" },
-    { id: "tasks", label: openTasks ? `Tasks (${openTasks})` : "Tasks" },
-    { id: "agents", label: "Agents" },
-    { id: "ledger", label: "Ledger" },
+  const held = useMemo(() => Object.fromEntries(shared.tasks.map((t) => [t.id, t])), [shared.tasks]);
+  const yours = tasks.filter((t) => guide(t, agents, t.shared && held[t.shared.id]).yours).length;
+  const tabs: { id: Tab; label: string; count?: number }[] = [
+    { id: "mesh", label: "New job" },
+    { id: "tasks", label: "Jobs", count: yours },
+    { id: "agents", label: "Robots" },
+    { id: "ledger", label: "History" },
   ];
   const go = (next: Tab) => { setTab(next); window.scrollTo(0, 0); };
-  const held = useMemo(() => Object.fromEntries(shared.tasks.map((t) => [t.id, t])), [shared.tasks]);
+  function practise() {
+    const task = guidedExample();
+    change((d) => ({ ...d, agents: withBidders(d.agents), tasks: [task, ...d.tasks.filter((x) => x.id !== task.id)] }));
+    setOpenJob(task.id);
+    go("tasks");
+  }
   /** Release held money or dispute the work. The shared mesh is the only record of it. */
   async function escrow(taskId: string, action: Action, done: string) {
     const task = tasks.find((t) => t.id === taskId);
@@ -286,10 +295,13 @@ export default function App() {
               setDemo(freshDemo());
               setSelectedId("atlas");
               setCapabilityFilter("");
+              setOpenJob(null);
               setNotice(null);
+              go("mesh");
             }}>
-              Reset demo
+              Start over
             </button>
+            {!live && service !== "checking" ? <span className="practice" title="Real payments are off until the RoboMesh wallet is approved.">Practice mode<span>, no real Pi moves</span></span> : null}
             {SANDBOX ? <span className="state">Pi test network</span> : null}
             {operator ? (
               <span className="operator">@{operator.username}</span>
@@ -329,21 +341,61 @@ export default function App() {
       </div>
 
       <main className="board">
-        <div className="col">
-          <section className="panel mesh-panel" data-panel="mesh">
-            <MeshView
+        <section className="panel mesh-panel" data-panel="mesh">
+          <MeshView
+            agents={agents}
+            tasks={tasks}
+            capabilityFilter={capabilityFilter}
+            selectedId={selected.id}
+            onSelect={setSelectedId}
+            onPower={setPower}
+            onRemove={removeAgent}
+            onPost={(id) => { setSelectedId(id); go("mesh"); document.querySelector<HTMLInputElement>("#task-form input")?.focus(); }}
+          />
+        </section>
+
+        <div className="side">
+          <nav className="side-tabs" aria-label="Sections">
+            {tabs.map((t) => (
+              <button key={t.id} type="button" aria-current={tab === t.id ? "page" : undefined} onClick={() => setTab(t.id)}>
+                {t.label}{t.count ? <b aria-label={`${t.count} waiting for you`}>{t.count}</b> : null}
+              </button>
+            ))}
+          </nav>
+
+          <section className="panel post" data-panel="mesh">
+            <div className="starter">
+              <div>
+                <strong>First time here?</strong>
+                <p>Follow one practice job from start to finish. It takes about a minute, and nothing is paid.</p>
+              </div>
+              <button type="button" className="btn" onClick={practise}>Start practice job</button>
+            </div>
+            <h2>Post a job</h2>
+            <ol className="how">
+              <li><b>1</b>Say what you need</li><li><b>2</b>Choose a robot</li><li><b>3</b>Check the work</li><li><b>4</b>Pay</li>
+            </ol>
+            <TaskForm
               agents={agents}
-              tasks={tasks}
-              capabilityFilter={capabilityFilter}
-              selectedId={selected.id}
-              onSelect={setSelectedId}
-              onPower={setPower}
-              onRemove={removeAgent}
+              requester={selected}
+              onRequester={setSelectedId}
+              need={capabilityFilter}
+              onNeed={setCapabilityFilter}
+              blocked={blocked}
+              shared={sharing && online}
+              onSubmit={(title, amount) => {
+                const task = mesh.openTask(title, amount, selected, need, agents);
+                change((d) => ({ ...d, tasks: [task, ...d.tasks] }));
+                void shared.publish(task);
+                setOpenJob(task.id);
+                go("tasks");
+              }}
             />
           </section>
 
           <section className="panel" data-panel="agents">
-            <h2>Agents</h2>
+            <h2>Robots</h2>
+            <p className="hint">Everyone who can bid on your jobs. Choose one to find it on the map.</p>
             <AgentRegistry
               agents={agents}
               selectedId={selected.id}
@@ -354,38 +406,17 @@ export default function App() {
             />
             {sharing ? <ClaimAgent operator={operator} onSignIn={() => void signIn()} busy={authBusy || !!payment} /> : null}
           </section>
-        </div>
-
-        <div className="col">
-          <section className="panel post" data-panel="mesh">
-            <h2>Post a task</h2>
-            <p className="hint">
-              {selected.name} is asking{need ? `, and only agents that can do “${need}” are invited` : ""}.
-              Pick another agent on the mesh to change who asks.
-            </p>
-            <TaskForm
-              blocked={blocked}
-              shared={sharing && online}
-              onSubmit={(title, amount) => {
-                const task = mesh.openTask(title, amount, selected, need, agents);
-                change((d) => ({ ...d, tasks: [task, ...d.tasks] }));
-                void shared.publish(task);
-                go("tasks");
-              }}
-            />
-          </section>
 
           <section className="panel" data-panel="tasks">
-            <h2>Tasks</h2>
-            <p className="hint">Follow one task yourself: quotes from three manufacturers, delivery evidence, your approval, then accept or reject the work. No Pi moves.</p>
-            <button type="button" className="btn small" onClick={() => {
-              const task = guidedExample();
-              change((d) => ({ ...d, agents: withBidders(d.agents), tasks: [task, ...d.tasks.filter((x) => x.id !== task.id)] }));
-            }}>{tasks.some((t) => t.id === "example") ? "Restart the example" : "Run the example"}</button>
-            <ContextPanel places={shared.places} observations={shared.observations} />
-            <LearningPanel samples={shared.learning} />
+            <div className="panel-head">
+              <h2>Your jobs</h2>
+              <button type="button" className="btn small" onClick={practise}>{tasks.some((t) => t.id === "example") ? "Restart practice job" : "Start practice job"}</button>
+            </div>
+            <p className="hint">{yours ? `${yours === 1 ? "One job is" : `${yours} jobs are`} waiting for you, marked in orange.` : "Nothing needs you right now."}</p>
             <TaskList
               tasks={tasks}
+              openId={openJob}
+              onOpen={setOpenJob}
               agents={agents}
               sharedTasks={shared.tasks}
               payment={payment}
@@ -414,7 +445,7 @@ export default function App() {
             />
             {elsewhere.length ? (
               <div className="elsewhere">
-                <h3>Elsewhere on the shared mesh</h3>
+                <h3>Jobs posted by other people</h3>
                 <ul>
                   {elsewhere.map((t) => (
                     <li key={t.id}><span>{t.title}<small>{t.requester}, {t.bids.length === 1 ? "1 bid" : `${t.bids.length} bids`}</small></span><strong>{t.offer.toFixed(2)} Pi</strong></li>
@@ -422,10 +453,12 @@ export default function App() {
                 </ul>
               </div>
             ) : null}
+            <ContextPanel places={shared.places} observations={shared.observations} />
+            <LearningPanel samples={shared.learning} />
           </section>
 
           <section className="panel" data-panel="ledger">
-            <h2>Ledger</h2>
+            <h2>History</h2>
             <p className="hint">
               {service === "down" ? "The payment service is not answering right now. "
                 : !live ? "Live Pi payments are off while wallet approval is pending. Settling is simulated and no Pi moves."
@@ -440,7 +473,7 @@ export default function App() {
       <nav className="tabs" aria-label="Sections">
         {tabs.map((t) => (
           <button key={t.id} type="button" aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)}>
-            {t.label}
+            {t.label}{t.count ? <b aria-label={`${t.count} waiting for you`}>{t.count}</b> : null}
           </button>
         ))}
       </nav>

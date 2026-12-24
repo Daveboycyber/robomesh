@@ -16,6 +16,7 @@
     "connector:a2a": "node connectors/a2a/bridge.mjs",
     "post-task": "node connectors/post-task.mjs",
     "fleet:om1": "node scripts/om1-fleet-sim.mjs",
+    "whitepaper:pdf": "sh scripts/whitepaper-pdf.sh",
     "demo:connector": "node scripts/demo-connector.mjs"
   },
   "dependencies": {
@@ -28,6 +29,7 @@
     "react-dom": "^19.0.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "three": "^0.185.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -35,6 +37,7 @@
     "@types/node": "^22.20.8",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.185.4",
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^10.1.0",
     "tsx": "^4.23.16",

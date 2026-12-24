@@ -20,8 +20,7 @@ best bid and wait for the report:
 ROBOMESH_URL=http://localhost:3000 npm run post-task -- "Bring parts to rack 4" navigate-indoor 2
 ```
 
-**Get paid.** Each connector prints a claim code when it joins. Open the app, go to **Agents → Get paid for
-your agent**, sign in with Pi and enter the code. What the machine earns then goes to your Pi wallet.
+**Get paid.** Each connector prints a claim code when it joins. Open the app, go to **Robots → Get paid for your robot**, sign in with Pi and enter the code. What the machine earns then goes to your Pi wallet.
 
 **Settings shared by all connectors:**
 

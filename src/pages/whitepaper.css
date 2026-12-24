@@ -1,0 +1,109 @@
+.actions-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; margin-top: 28px; }
+.actions-row .btn { margin: 0; }
+.wp { display: grid; grid-template-columns: 250px minmax(0, 720px); gap: 0 clamp(36px, 8vw, 130px); max-width: calc(1240px + 2 * var(--gut)); margin-inline: auto; padding: clamp(120px, 18vh, 180px) var(--gut) 70px; }
+.wp header { grid-column: 1 / -1; padding-bottom: clamp(44px, 6vw, 80px); }
+.wp h1 { max-width: 13ch; font-size: clamp(44px, 7.4vw, 118px); }
+.wp .lead { max-width: 52ch; margin-top: 26px; font-size: clamp(18px, 1.6vw, 22px); color: var(--steel); }
+.wp > nav { position: sticky; top: 112px; align-self: start; display: grid; }
+.wp > nav a { padding: 9px 0; color: var(--steel); text-decoration: none; transition: color 0.2s; }
+.wp > nav a:hover { color: var(--ink); }
+.wp > nav strong { padding-bottom: 8px; font-size: 17px; }
+.wp i { font-style: normal; }
+.wp > nav i { display: inline-block; width: 28px; color: #8a8a87; font-weight: 400; }
+.wp > nav [aria-current] { color: var(--ink); font-weight: 680; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 3px; text-underline-offset: 6px; }
+.wp-text section { padding-bottom: 66px; }
+.wp-text h2 i { margin-right: 0.5em; color: var(--orange); }
+.wp-text h3 { margin: 34px 0 10px; font-size: 24px; font-stretch: 112%; letter-spacing: -0.02em; line-height: 1.2; }
+.wp-text h2 { margin-bottom: 20px; font-size: clamp(30px, 3.6vw, 48px); font-stretch: 116%; font-weight: 690; letter-spacing: -0.035em; }
+.wp-text p, .wp-text li, .wp-text dd { font-size: 18px; line-height: 1.62; color: var(--ink); }
+.wp-text p + p, .wp-text :is(pre, ol, ul, .tablewrap, dl) + p { margin-top: 18px; }
+.wp-text :is(ol, ul) { display: grid; gap: 12px; margin-top: 18px; padding-left: 22px; }
+.wp-text ol { list-style: decimal; } .wp-text ul { list-style: disc; }
+.wp-text li::marker { color: var(--hot-text); font-weight: 700; }
+.wp-text pre { margin: 18px 0 0; padding: 20px 22px; border-radius: 16px; background: #0a0a0a; color: #fff; font: 15px/1.65 ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-x: auto; }
+.wp-text code { font: 0.92em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.defs > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 4px 20px; padding: 15px 0; border-top: 1.5px solid var(--edge); }
+.defs dt { font-size: 19px; }
+.wp-text h3 + p { margin-top: 0; }
+.wp-text .state { padding: 16px 20px; border-radius: 16px; background: #ffe0d4; }
+.wp-text .small-print { font-size: 15px; color: var(--steel); }
+.formula { display: flex; align-items: center; gap: 16px; margin: 18px 0; padding: 18px 22px; border-radius: 16px; background: var(--plate); overflow-x: auto; }
+.formula span { flex: 1; font-size: 22px; }
+.formula math { margin: 0; }
+.formula b { font-weight: 500; font-size: 16px; color: var(--steel); }
+.formula + p { margin-top: 18px; }
+.wp-text :is(p, ul, ol, pre, dl) + .tablewrap, .wp-text p + .fig { margin-top: 26px; }
+.tablewrap { margin: 26px 0; overflow-x: auto; }
+.wp figcaption { margin-bottom: 8px; font-size: 16px; font-weight: 620; }
+.fig { margin: 26px 0; }
+.fig figcaption { margin: 14px 0 0; font-weight: 450; color: var(--steel); }
+.bands { display: grid; gap: 6px; }
+.bands > div { display: grid; grid-template-columns: 170px minmax(0, 1fr); align-items: center; gap: 6px 20px; padding: 18px 22px; border-radius: 16px; background: var(--plate-2); }
+.bands .hot { background: var(--orange); color: #0a0a0a; } .bands .dark { background: #0a0a0a; color: #fff; }
+.bands strong { font-stretch: 112%; font-size: 18px; line-height: 1.2; }
+.wp-text .bands ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.wp-text .bands li { padding: 5px 13px; border-radius: 16px; background: #fff; color: #0a0a0a; font-size: 15px; line-height: 1.5; }
+.fig-scroll { overflow-x: auto; padding: 22px; border-radius: 18px; background: var(--plate); }
+.fig svg { display: block; width: 100%; min-width: 600px; }
+.fig rect { fill: #0a0a0a; } .fig text { fill: #fff; font: 600 16px var(--font); }
+.fig .good rect { fill: var(--orange); } .fig .good text { fill: #0a0a0a; }
+.fig .end rect { fill: #e6e6e3; } .fig .end text { fill: #0a0a0a; }
+.fig .lines path { fill: none; stroke: #0a0a0a; stroke-width: 2; marker-end: url(#tip); }
+.fig .notes text { fill: #595957; font-weight: 500; font-size: 13.5px; }
+.refs a { overflow-wrap: anywhere; }
+.refs li:target { background: #ffe0d4; }
+.cite { text-decoration: none; color: var(--hot-text); font-size: 0.86em; font-weight: 600; white-space: nowrap; }
+.cite:hover { text-decoration: underline; }
+.cover { display: none; }
+.wp table { width: 100%; border-collapse: collapse; font-size: 17px; }
+.wp :is(th, td) { padding: 13px 18px 13px 0; border-top: 1.5px solid var(--edge); text-align: left; vertical-align: top; }
+.wp th { border-top: 0; font-weight: 680; }
+@media (max-width: 900px) {
+  .bands > div { grid-template-columns: minmax(0, 1fr); }
+  .wp { display: block; }
+  .wp > nav { position: static; margin-bottom: 50px; }
+  .defs > div { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* On paper: a black cover with the logo, a contents page, and the mark and page number on every page. */
+@page { size: A4; margin: 24mm 20mm 20mm; }
+@page { @top-left { content: url(/brand/robomesh-print.svg); vertical-align: middle; } }
+@page { @top-right { content: "RoboMesh whitepaper"; font: 9pt "Archivo Variable", Arial, sans-serif; color: #595957; } }
+@page { @bottom-left { content: "robomesh.vercel.app"; font: 9pt "Archivo Variable", Arial, sans-serif; color: #595957; } }
+@page { @bottom-right { content: counter(page); font: 9pt "Archivo Variable", Arial, sans-serif; color: #0a0a0a; } }
+@page cover { margin: 0; @top-left { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-right { content: none; } }
+@media print {
+  html, body { background: #fff; }
+  .dock, .marker, .foot, .up, .skip, .wp > header { display: none !important; }
+  .wp { display: block; max-width: none; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .cover { page: cover; display: flex; flex-direction: column; justify-content: space-between; width: 211mm; height: 296.5mm; padding: 20mm; break-after: page; background: #0a0a0a; color: #fff; --ink: #fff; --bg: #0a0a0a; overflow: hidden; }
+  .cover .logo { font-size: 26pt; } .cover .mark { width: 42pt; height: 42pt; }
+  .cover .cover-title { font-size: 50pt; font-stretch: 120%; font-weight: 720; line-height: 0.98; letter-spacing: -0.045em; margin-bottom: 8mm; }
+  .cover p { font-size: 15pt; line-height: 1.35; }
+  .cover img { width: 170mm; height: 96mm; object-fit: cover; border-radius: 5mm; }
+  .cover .cover-foot { display: flex; justify-content: space-between; font-size: 11pt; color: #c9c9c6; }
+  .wp > nav { position: static; display: block; margin: 0; break-after: page; }
+  .wp > nav strong { display: block; margin-bottom: 8mm; font-size: 28pt; font-stretch: 116%; letter-spacing: -0.035em; }
+  .wp > nav a, .wp > nav [aria-current] { display: block; padding: 2.7mm 0; border-top: 0.4pt solid #c9c9c6; color: #0a0a0a; font-size: 13pt; font-weight: 500; text-decoration: none; }
+  .wp > nav i { width: 12mm; color: #c23c0a; }
+  .wp-text section { padding: 0 0 9mm; }
+  .wp-text h2 { margin: 0 0 4mm; font-size: 21pt; break-after: avoid; }
+  .wp-text h3 { margin: 5mm 0 1.5mm; font-size: 13pt; break-after: avoid; }
+  .wp-text p, .wp-text li, .wp-text dd { font-size: 10.5pt; line-height: 1.5; orphans: 3; widows: 3; }
+  .wp-text p + p, .wp-text :is(pre, ol, ul, dl) + p, .formula + p { margin-top: 2.6mm; }
+  .wp-text :is(ol, ul) { gap: 1.6mm; margin-top: 2.4mm; }
+  .wp-text pre { margin-top: 3mm; padding: 3.5mm 4.5mm; border-radius: 2.5mm; background: #f0f0ee; color: #0a0a0a; font-size: 9pt; white-space: pre-wrap; }
+  .formula { margin: 3mm 0; padding: 3mm 4.5mm; border-radius: 2.5mm; background: #f4f4f2; overflow: visible; }
+  .formula span { font-size: 13pt; } .formula b { font-size: 9.5pt; }
+  .tablewrap, .fig, .wp-text :is(p, ul, ol, pre, dl) + .tablewrap, .wp-text p + .fig { margin: 4.5mm 0; overflow: visible; }
+  .wp table { font-size: 9.5pt; } .wp :is(th, td) { padding: 1.9mm 4mm 1.9mm 0; border-top-width: 0.5pt; }
+  .wp figcaption { font-size: 9.5pt; margin-bottom: 1mm; } .fig figcaption { margin-top: 2.5mm; }
+  .bands > div { padding: 3mm 4mm; grid-template-columns: 40mm minmax(0, 1fr); } .bands strong { font-size: 11pt; } .wp-text .bands li { font-size: 8.5pt; padding: 0.6mm 3mm; }
+  .bands .side li { background: #fff; }
+  .fig-scroll { padding: 4mm; background: #f4f4f2; overflow: visible; } .fig svg { min-width: 0; }
+  .defs > div { padding: 2mm 0; grid-template-columns: 30mm minmax(0, 1fr); border-top-width: 0.5pt; } .defs dt { font-size: 11pt; }
+  .wp-text .state { padding: 3mm 4mm; border-radius: 2.5mm; }
+  .tablewrap, .formula, .fig, .wp :is(pre, tr, li), .defs > div, .state { break-inside: avoid; }
+  .tablewrap figcaption, .wp thead { break-after: avoid; }
+  .wp a { color: inherit; }
+}

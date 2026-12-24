@@ -22,12 +22,12 @@ export function AddAgent({ agents, onAdd }: Props) {
   const ways: [Way, string][] = [["connect", "Connect yours"], ["open", "Open-source"], ["manual", "Simulate one"]];
 
   if (!way) {
-    return <button type="button" className="btn wide" onClick={() => setWay("connect")}>Add an agent</button>;
+    return <button type="button" className="btn wide" onClick={() => setWay("connect")}>Add a robot or agent</button>;
   }
   return (
     <div className="add">
       <div className="add-head">
-        <h3>Add an agent</h3>
+        <h3>Add a robot or agent</h3>
         <button type="button" className="link" onClick={() => setWay(null)}>Close</button>
       </div>
       <div className="chips">
