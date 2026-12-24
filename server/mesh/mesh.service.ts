@@ -3,7 +3,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { Request } from "express";
 import { ApiError } from "../common/api-error.js";
 import { Store } from "../store/store.js";
-import { agentIdFor, awardLines, checkSignature, MAX_SKEW_MS, MeshKey, publicKeyObject } from "./identity.js";
+import { AGENT_ID, agentIdFor, awardLines, checkSignature, MAX_SKEW_MS, MeshKey, oldAgentIdFor, publicKeyObject } from "./identity.js";
 import type { ActionInput, AgentInput, AnswerInput, BidInput, FailInput, ObservationInput, PlaceInput, SubtaskInput, TaskInput, WorkInput } from "./mesh.schemas.js";
 import type { LearningSample, MeshLedgerEntry, Payout, Proof, Resolution, SharedAgent, SharedObservation, SharedPlace, SharedTask, Signed, Split, TaskStatus } from "./mesh.types.js";
 import { bidValue, newProfile, reputationOf, type Profile, type Stats } from "./reputation.js";
@@ -153,16 +153,21 @@ export class MeshService {
     }
     // Only the holder of the key can join as it, so its record cannot be taken over.
     await this.assertSigned(req, publicKey);
-    const id = agentIdFor(publicKey);
+    const old = oldAgentIdFor(publicKey);
+    const id = (await this.profile(old))?.publicKey === publicKey ? old : agentIdFor(publicKey);
+    // The id comes from the key, but a record belongs to the key itself. Checked before anything is saved.
+    const profile = await this.store.upsert<Profile>(profileKey(id), KEEP_PROFILE, () => newProfile(id, publicKey), (p) => {
+      if (p.publicKey !== publicKey) throw new ApiError("That agent id belongs to another key.", "forbidden");
+      return p;
+    });
     const agent: SharedAgent = { id, ...card, publicKey, keyHash: sha256(key), seen: Date.now() };
     await this.store.add("agent", id, agent, KEEP);
-    const profile = await this.store.upsert<Profile>(profileKey(id), KEEP_PROFILE, () => newProfile(id, publicKey), (p) => ({ ...p, publicKey }));
     return { agent: publicAgent(agent, profile), agentToken: `${id}.${key}` };
   }
 
   async agentByToken(token: string): Promise<SharedAgent> {
     const [id, key] = token.split(".");
-    const agent = /^ag_[a-f0-9]{12}$/.test(id) && key ? await this.store.get<SharedAgent>(`agent:${id}`) : null;
+    const agent = AGENT_ID.test(id) && key ? await this.store.get<SharedAgent>(`agent:${id}`) : null;
     if (!agent || !matches(key, agent.keyHash)) throw new ApiError("This agent token is not valid.", "signin");
     if (Date.now() - agent.seen > ONLINE_MS / 3) {
       await this.store.update<SharedAgent>(`agent:${id}`, KEEP, (a) => ({ ...a, seen: Date.now() }));
