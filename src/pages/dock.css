@@ -1,10 +1,15 @@
-/* The floating logo, with the menu button drawn as four linked nodes */
+/* The floating logo, with a menu button of three slanted bars */
 .dock { position: fixed; z-index: 20; left: var(--gut); top: 22px; display: flex; height: 58px; border-radius: 17px; overflow: hidden; background: #0a0a0a; }
 .dock a { display: flex; align-items: center; padding: 0 14px 0 19px; text-decoration: none; }
-.dock button { display: grid; place-items: center; width: 56px; padding: 0; border: 0; background: none; color: #fff; }
-.dock svg:not(.mark) { overflow: visible; fill: currentColor; transition: transform 0.35s cubic-bezier(0.3, 1.5, 0.5, 1), color 0.2s; }
-.dock svg:not(.mark) path { fill: none; stroke: currentColor; stroke-width: 2; }
-.dock button:hover svg { color: var(--orange); transform: rotate(90deg); }
+.dock button { display: grid; place-items: center; width: 64px; padding: 0 6px 0 0; border: 0; background: none; color: #fff; }
+.dock svg:not(.mark) { overflow: visible; fill: currentColor; }
+/* At rest the bars are uneven, like speed lines. Pointing at them snaps all three to full length. */
+.dock button path { transform-box: fill-box; transform-origin: 0 50%; transition: transform 0.3s cubic-bezier(0.3, 1.5, 0.5, 1), fill 0.2s; }
+.dock button path:nth-child(2) { fill: var(--orange); transform: translateX(5px); transition-delay: 0.04s; }
+.dock button path:nth-child(3) { transition-delay: 0.08s; }
+.dock button:is(:hover, :focus-visible) path { fill: var(--orange); }
+.dock button:is(:hover, :focus-visible) path:nth-child(2) { transform: translateX(-4px) scaleX(1.44); }
+.dock button:is(:hover, :focus-visible) path:nth-child(3) { transform: scaleX(1.13); }
 .dock :focus-visible { outline-offset: -4px; outline-color: #fff; }
 
 /* Page name and how far down it you are */
@@ -19,8 +24,8 @@
 /* The menu: the logo tile unfolds into a panel, and the page stays in sight around it */
 .unfold { inset: 10px auto auto calc(var(--gut) - 12px); width: min(1160px, 100vw - 2 * var(--gut) + 24px); max-width: none; height: min(700px, 100vh - 20px); height: min(700px, 100svh - 20px); max-height: none; margin: 0; padding: 0; border: 0; border-radius: 28px; overflow: hidden; background: #0a0a0a; }
 .unfold[open] { animation: unfold 0.5s cubic-bezier(0.2, 0.9, 0.2, 1); }
-@keyframes unfold { from { clip-path: inset(12px calc(100% - 242px) calc(100% - 70px) 12px round 17px); } to { clip-path: inset(0 round 28px); } }
-.unfold::backdrop { background: rgb(243 243 241 / 0.72); }
+@keyframes unfold { from { clip-path: inset(12px calc(100% - 250px) calc(100% - 70px) 12px round 17px); } to { clip-path: inset(0 round 28px); } }
+.unfold::backdrop { background: rgb(243 238 225 / 0.72); }
 .unfold a { text-decoration: none; }
 .unfold svg:not(.mark) { flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .inside { display: flex; flex-direction: column; gap: 18px; height: 100%; padding: 12px; overflow-y: auto; }
@@ -34,21 +39,24 @@
 .head-row button:hover { background: var(--orange); color: #0a0a0a; }
 .choose { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 20px; min-height: 0; }
 .choose nav { display: flex; flex-direction: column; justify-content: center; padding: 0 0 12px 19px; }
-.choose nav a { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 14px 13px 0; font-size: clamp(32px, 4.1vw, 58px); font-stretch: 118%; font-weight: 700; line-height: 1.02; letter-spacing: -0.045em; color: #757573; transition: color 0.2s, padding 0.3s cubic-bezier(0.2, 0.9, 0.2, 1); }
+.choose nav a { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 14px 13px 0; font-size: var(--h2); font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; color: #757573; transition: color 0.2s, padding 0.3s cubic-bezier(0.2, 0.9, 0.2, 1); }
 .choose nav a::before { content: ""; position: absolute; left: 4px; top: 50%; width: 15px; height: 15px; margin-top: -7px; border-radius: 50%; background: var(--orange); transform: scale(0); transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); }
 .choose nav .on { padding-left: 34px; color: #fff; }
+/* The menu speaks up where you point. */
+.choose nav a { text-transform: uppercase; font-size: clamp(27px, 0.9vw + 20px, 34px); font-weight: 300; color: #b4b4b0; letter-spacing: 0; }
+.choose nav .on { font-weight: 700; color: #fff; }
 .choose nav .on::before { transform: none; }
 .choose nav svg { width: 30px; height: 30px; opacity: 0; transform: translateX(-10px); transition: opacity 0.2s, transform 0.25s; }
 .choose nav .on svg { opacity: 1; transform: none; }
-.preview { display: grid; min-height: 0; padding: 14px; border-radius: 20px; background: #f3f3f1; color: #0a0a0a; overflow: hidden; }
+.preview { display: grid; min-height: 0; padding: 14px; border-radius: 20px; background: var(--page); color: #0a0a0a; overflow: hidden; }
 .preview > * { animation: turn 0.35s ease-out; }
 .preview.hot { background: var(--orange); }
-.preview strong { font-stretch: 112%; line-height: 1.2; }
+.preview strong { line-height: 1.2; }
 .preview span, .preview time { color: #595957; font-size: 15px; }
 .preview a { transition: background 0.2s, color 0.2s; }
 .pv-bots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 8px; }
-.pv-bots a { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; padding: 12px 8px; border-radius: 15px; background: #fff; text-align: center; }
-.pv-bots img { width: min(120px, 72%); height: auto; margin-bottom: 8px; filter: grayscale(1) brightness(0.82); transition: transform 0.3s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.pv-bots a { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; padding: 8px; border-radius: 15px; background: var(--card); text-align: center; }
+.pv-bots img { width: min(92px, 72%, 11vh); height: auto; margin-bottom: 4px; transition: transform 0.3s cubic-bezier(0.3, 1.5, 0.5, 1); }
 .pv-bots .more { background: #0a0a0a; color: #fff; gap: 6px; }
 .pv-bots .more span { color: #b5b5b3; }
 .pv-bots a:hover, .pv-news a:hover { background: var(--orange); color: #0a0a0a; }
@@ -60,7 +68,7 @@
 .lc li { position: relative; grid-column: span 3; min-height: 0; }
 .lc .lc-connect { grid-column: 1 / -1; } .lc .lc-bidding { grid-column: span 4; } .lc .lc-identity { grid-column: span 2; } .lc .lc-escrow { grid-column: span 3; }
 .lc a { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 16px 20px; overflow: hidden; transition: border-radius 0.5s cubic-bezier(0.2, 0.9, 0.2, 1), transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1); }
-.lc strong { position: relative; font-size: clamp(20px, 2.1vw, 30px); font-stretch: 118%; font-weight: 700; line-height: 1; letter-spacing: -0.035em; }
+.lc strong { position: relative; font-size: clamp(20px, 2.1vw, 30px); font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; }
 .preview .lc .art { position: absolute; inset: 0; color: inherit; }
 .lart svg { width: 100%; height: 100%; overflow: visible; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .lc a:is(:hover, :focus-visible) { z-index: 1; transform: scale(1.035) rotate(-1deg); }
@@ -76,7 +84,7 @@
 @keyframes plug { 0%, 12% { transform: translateX(-34px); } 40%, 84% { transform: translateX(26px); } 100% { transform: translateX(-34px); } }
 @keyframes flash { 0%, 36% { opacity: 0; transform: scale(0.6); } 44% { opacity: 1; transform: scale(1); } 60%, 100% { opacity: 0; transform: scale(1.2); } }
 
-.lc-identity a { border-radius: 26px 26px 90px 26px; background: #fff; }
+.lc-identity a { border-radius: 26px 26px 90px 26px; background: var(--card); }
 .lc-identity a:hover { border-radius: 90px 26px 26px 26px; }
 .preview .lc-identity .art { inset: -16% -12% 32% 12%; }
 .lart.lart .print { stroke: #0a0a0a; stroke-width: 5; transform-origin: 80px 80px; animation: turnround linear infinite; }
@@ -91,7 +99,7 @@
 .lart.lart .fall { display: none; }
 @keyframes price { 0%, 15% { transform: scaleY(1); } 100% { transform: scaleY(0.22); } }
 
-.lc-escrow a { border-radius: 100px 26px 26px 26px; background: #d9d9d5; }
+.lc-escrow a { border-radius: 100px 26px 26px 26px; background: #dcd4c1; }
 .lc-escrow a:hover { border-radius: 26px 26px 26px 100px; }
 .preview .lc-escrow .art { inset: -6% -20% 0 40%; }
 .lart.lart .rim { fill: #0a0a0a; stroke: none; } .lart.lart .bolt { stroke: #0a0a0a; stroke-width: 15; }
@@ -109,33 +117,36 @@
 .lart.lart .eyes { stroke: #0a0a0a; stroke-width: 5; }
 
 .pv-news { display: grid; gap: 8px; grid-auto-rows: 1fr; }
-.pv-news a { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; gap: 18px; height: 100%; padding: 10px; border-radius: 15px; background: #fff; }
-.pv-news img { width: 100%; height: 100%; max-height: 160px; object-fit: cover; border-radius: 9px; background: #f3f3f1; }
+.pv-news a { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; gap: 18px; height: 100%; padding: 10px; border-radius: 15px; background: var(--card); }
+.pv-news img { width: 100%; height: 100%; max-height: 160px; object-fit: cover; border-radius: 9px; background: var(--page); }
 .pv-news strong { display: block; margin-top: 6px; font-size: 19px; color: #0a0a0a; }
 .pv-about { display: flex; flex-direction: column; justify-content: space-between; padding: 18px; }
-.pv-about p { font-size: clamp(27px, 2.9vw, 41px); font-stretch: 112%; font-weight: 620; line-height: 1.12; letter-spacing: -0.03em; }
+.pv-about p { font-size: var(--h3); font-weight: 600; line-height: 1.12; letter-spacing: -0.025em; }
 .pv-about div { display: flex; flex-wrap: wrap; gap: 8px; }
 .pv-about a { width: fit-content; padding: 14px 24px; border-radius: 26px; background: #0a0a0a; color: #fff; font-weight: 600; }
 .pv-about a:hover { background: var(--orange); color: #0a0a0a; }
 .pv-app { display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 14px; }
-.pv-app img { width: min(340px, 80%); height: auto; filter: grayscale(1); }
-.pv-app strong { align-self: stretch; font-size: clamp(27px, 2.9vw, 41px); line-height: 1.06; letter-spacing: -0.03em; }
+.pv-app img { width: min(340px, 80%); height: auto; }
+.pv-app strong { align-self: stretch; font-size: var(--h3); line-height: 1.06; letter-spacing: -0.025em; }
 .results { flex: 1; padding: 6px 19px 20px; }
 .results p { color: #a8a8a6; }
 .results li a { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 17px 0; border-bottom: 1px solid #353535; }
-.results strong { font-size: clamp(20px, 2.3vw, 30px); font-stretch: 114%; line-height: 1.15; letter-spacing: -0.025em; }
+.results strong { font-size: clamp(20px, 2.3vw, 30px); line-height: 1.15; letter-spacing: -0.025em; }
 .results span { flex: none; color: #a8a8a6; }
 .results a:is(:hover, :focus-visible) { color: var(--orange); outline: none; }
 
 /* The beta label over the headline */
 .betapill { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 20px; border: 1px solid var(--edge); border-radius: 22px; font-size: 15px; text-decoration: none; }
-.betapill b { padding: 0 13px 0 17px; border-right: 1px solid var(--edge); font-weight: 680; }
+.betapill b { padding: 0 13px 0 17px; border-right: 1px solid var(--edge); font-weight: 600; }
 .betapill span { padding: 0 17px 0 13px; }
 .betapill:hover { background: var(--plate); }
 
 @media (max-width: 760px) {
   .dock, .marker { top: 14px; height: 52px; }
-  .dock button { width: 50px; }
+  /* On a phone the bar is only the mark and the menu button. The name is still read out from the link. */
+  .dock .logo > span { display: none; }
+  .dock a { padding: 0 6px 0 15px; }
+  .dock button { width: 54px; }
   .marker p { display: none; }
   .unfold { inset: 8px; width: auto; height: auto; border-radius: 24px; }
   .inside { padding: 8px; gap: 10px; }
@@ -144,7 +155,7 @@
   .head-row form { order: 1; flex: 1 0 100%; max-width: none; }
   .choose { display: flex; flex-direction: column; gap: 14px; }
   .choose nav { padding: 4px 10px; }
-  .choose nav a { padding-block: 9px; font-size: 34px; }
+  .choose nav a { padding-block: 9px; font-size: 28px; }
   .preview { flex: 1 0 auto; padding: 8px; }
   .pv-bots a { padding: 10px 4px; }
   .pv-bots img { width: 64px; }

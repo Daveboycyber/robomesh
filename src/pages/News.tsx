@@ -1,3 +1,4 @@
+import { Loud } from "@/brand/Loud";
 import { useEffect, useRef, useState } from "react";
 import { news, newsDate, newsPicture } from "@/data/news";
 import { Reader } from "./Reader";
@@ -74,7 +75,7 @@ export function News() {
   return (
     <div className="newsroom">
       <div className="index">
-        <h1>News</h1>
+        <h1><Loud>{"*News*"}</Loud></h1>
         <nav aria-label="Months">
           {GROUPS.map((g, i) => (
             <button key={g} type="button" aria-current={i === group || undefined} onClick={() => go(i)}>{g}</button>

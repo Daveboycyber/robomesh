@@ -1,3 +1,4 @@
+import { Loud } from "@/brand/Loud";
 import { useState } from "react";
 import { seedAgents } from "@/data/seed";
 
@@ -30,7 +31,7 @@ export function Negotiate() {
   return (
     <div className="haggle">
       <div className="settle-head">
-        <h2>Agree on a price before any work starts</h2>
+        <h2><Loud>{"Agree on a price *before* any work starts"}</Loud></h2>
         <p>You name the most you will pay, and robots compete for the job. Try it: this parcel has to reach the gate for {OFFER.toFixed(2)} Pi or less. Nothing is charged.</p>
       </div>
       <ul>

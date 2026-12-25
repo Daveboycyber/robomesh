@@ -3,6 +3,7 @@
  * posts them here so agents anywhere can bid, and brings their answers back.
  */
 import type { Agent, AgentRecord, Bid, LedgerEntry, Proof, Task } from "@/types";
+import { isOurs } from "../data/connected";
 import { openMeshPoint, reopen, says } from "./mesh";
 import { request } from "./settle";
 import type { Demo } from "./storage";
@@ -26,6 +27,7 @@ export interface SharedTask {
   /** The last agent that won it and gave it back */
   failure?: { agentId: string; name: string; reason: string; at: number } | null;
   split?: { fee: number; owner: number; refund: number; feeBps: number; physical?: number; compute?: number } | null;
+  award?: { agentId: string | null; name: string; amount: number } | null;
   parentId?: string | null;
   delegatedBy?: string | null;
 }
@@ -54,7 +56,7 @@ export const actOn = (shared: NonNullable<Task["shared"]>, action: Action) =>
 export function absorb(demo: Demo, news: Snapshot): Demo {
   const holding = new Set(demo.tasks.filter((t) => t.status === "working" || t.status === "verified").map((t) => t.awardedTo));
   const agents = demo.agents
-    .filter((a) => !a.shared || holding.has(a.id) || news.agents.some((n) => n.id === a.id))
+    .filter((a) => !a.shared || isOurs(a.id) || holding.has(a.id) || news.agents.some((n) => n.id === a.id))
     .map((a): Agent => {
       if (!a.shared) return a;
       const there = news.agents.find((n) => n.id === a.id);

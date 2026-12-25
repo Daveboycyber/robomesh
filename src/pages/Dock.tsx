@@ -5,7 +5,7 @@ import { Logo } from "@/brand/Logo";
 import { GITHUB } from "./Footer";
 import { LayerCards } from "./LayerCards";
 
-const PAGE: Record<string, string> = { "/": "Home", "/technology/": "Technology", "/about/": "About", "/news/": "News", "/whitepaper/": "Whitepaper" };
+const PAGE: Record<string, string> = { "/": "Home", "/technology/": "Technology", "/about/": "About", "/news/": "News", "/whitepaper/": "Whitepaper", "/privacy/": "Privacy", "/terms/": "Terms" };
 
 /** The big links, each with a preview beside it. */
 const MAIN = [
@@ -21,7 +21,9 @@ const PLACES: [string, string, string, string?][] = [
   ["About", "Page", "/about/", "mission vision company"],
   ["News", "Page", "/news/", "stories updates"],
   ["Whitepaper", "Page", "/whitepaper/", "white paper pdf design limits trust"],
-  ["What is planned", "Whitepaper", "/whitepaper/#next", "roadmap coming soon blockchain nodes decentralized ai monitoring"],
+  ["Privacy policy", "Page", "/privacy/", "data personal information cookies gdpr rights delete legal"],
+  ["Terms and conditions", "Page", "/terms/", "rules legal fee refund dispute liability agreement"],
+  ["What is planned", "Whitepaper", "/whitepaper/#next", "roadmap coming soon ai monitoring"],
   ["Open the mesh", "App", "/app/", "post job task pay"],
   ["Find a machine", "Section", "/#discover", "discover capability"],
   ["Negotiating a price", "Section", "/#negotiate", "bid counter offer rounds"],
@@ -126,7 +128,7 @@ export function Dock() {
       <header className="dock ink">
         <a href="/" aria-label="RoboMesh home"><Logo /></a>
         <button type="button" aria-label="Open menu" aria-expanded={open} onClick={() => { setOn("Machines"); setText(""); setOpen(true); }}>
-          <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M6 6h14v14H6z" /><circle cx="6" cy="6" r="3.6" /><circle cx="20" cy="6" r="3.6" /><circle cx="6" cy="20" r="3.6" /><circle cx="20" cy="20" r="3.6" /></svg>
+          <svg width="32" height="24" viewBox="0 0 32 24" aria-hidden="true"><path d="M5 1h26l-2 5H3z" /><path d="M8 9.5h16l-2 5H6z" /><path d="M3 18h21l-2 5H1z" /></svg>
         </button>
       </header>
 

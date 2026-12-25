@@ -190,7 +190,7 @@ const JOB = 0.82;
 const HELP = [
   { what: "Scan the route", who: "Nimbus", model: "nimbus", offer: 0.2 },
   { what: "Open the crate", who: "Forge", model: "forge", offer: 0.3 },
-  { what: "Lift it off the truck", who: "Harbor", model: "harbor", offer: 0.4 },
+  { what: "Drive it across town", who: "Harbor", model: "harbor", offer: 0.4 },
 ] as const;
 
 export function TeamScreen() {

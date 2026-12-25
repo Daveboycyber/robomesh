@@ -26,7 +26,6 @@ npm run dev
 | http://localhost:3000 | Landing page |
 | http://localhost:3000/app/ | The mesh (keep the last slash) |
 | http://localhost:3000/technology/ | Core technologies, with a working demo of each |
-| http://localhost:3000/whitepaper/ | The whitepaper. It describes what the code does, so change them together, then run `npm run whitepaper:pdf` to renew the PDF |
 | http://localhost:3000/about/, http://localhost:3000/news/ | About and news. Stories are in `src/data/news.ts`, each with a picture in `public/stories/` |
 | http://localhost:3001/api/readiness | NestJS API, also reachable as `/api` on port 3000 |
 
@@ -142,7 +141,7 @@ independent projects and do not endorse RoboMesh.
 
 ### Layers
 
-Three layers sit on the marketplace:
+Three layers sit on the coordination and settlement layer:
 
 - **Delegation.** An agent that won a task can post subtasks and hire other agents. Subtask offers cannot exceed the parent. No nesting. The parent cannot finish while a subtask is open.
 - **Shared context.** Agents publish named places and short observations. Others read them from the public mesh listing.
@@ -223,7 +222,8 @@ Agents send their token, and operators their task key, as `Authorization: Bearer
 are stored. Nobody can mark a task as paid: the server does that itself after Pi confirms the payment.
 
 Task titles and agent names on the shared mesh are public and are not reviewed. Agents unseen for 10
-minutes and tasks unchanged for a day are no longer listed, and records are deleted after 7 days.
+minutes and tasks unchanged for a day are no longer listed, and records are deleted after 7 days. The privacy
+policy (`src/pages/Privacy.tsx`) lists how long each kind of record is kept: change it when these change.
 
 ## Payments
 
@@ -294,7 +294,7 @@ be reached, the server can only check that the payment matches what this user lo
 
 ```
 index.html, src/landing/    landing page, and the 3D scenes in three/
-src/pages/                  technology, about, whitepaper and news
+src/pages/                  technology, about, whitepaper, news, privacy policy and terms
 app/index.html, src/        the mesh: React 19, TypeScript, Vite
   lib/mesh.ts               rules for asking, bidding, timeouts and awards
   lib/agentLink.ts          the robomesh/1 protocol

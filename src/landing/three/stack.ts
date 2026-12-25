@@ -2,6 +2,7 @@ import {
   CylinderGeometry, Group, Mesh, MeshStandardMaterial, SphereGeometry, TorusGeometry, type BufferGeometry, type Material,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { BUILD } from "./fleet";
 import { createStage, ease, paint } from "./stage";
 
 export interface Stack {
@@ -72,7 +73,7 @@ export function createStack(host: HTMLElement): Stack {
       paint(layer.skin, layer.heat);
       layer.group.position.set(layer.heat * (0.75 - zoom * 0.45), 0.32 + i * gap + Math.sin(t * 1.1 + i * 0.7) * 0.035, layer.heat * 0.75);
     });
-    const rider = robots.find((r) => r.id === "kite")!.group;
+    const rider = robots[0].group;
     rider.position.set(-0.15 + layers[4].heat * 0.75, 0.49 + 4 * gap + Math.sin(t * 1.1 + 2.8) * 0.035, -0.15 + layers[4].heat * 0.75);
     rider.rotation.y = 0.75 + look.x * 0.2;
     const far = Math.max(1, 0.95 / (size.w / size.h)) * (1 - zoom * 0.27);
@@ -82,8 +83,7 @@ export function createStack(host: HTMLElement): Stack {
     camera.lookAt(0.2, level, 0.2);
     floor.uniforms.uRipple.value = 0.6;
     floor.uniforms.uRadius.value = (t * 2.4) % 14;
-  });
-  for (const r of stage.robots) r.group.visible = r.id === "kite";
+  }, { robots: () => [BUILD.kite()] });
   stage.scene.add(...layers.map((l) => l.group));
 
   return {

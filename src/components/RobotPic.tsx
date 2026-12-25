@@ -1,10 +1,12 @@
 import type { Agent } from "@/types";
 import { machineKind } from "@/brand/Machines";
 import { openMachines } from "@/data/openMachines";
+import { seedAgents } from "@/data/seed";
 
-const OURS = ["atlas", "nimbus", "kite", "forge", "harbor"];
+const OURS = seedAgents.map((a) => a.id);
 const BY_LOOK = {
-  mover: "atlas", drone: "nimbus", courier: "kite", arm: "forge", crane: "harbor",
+  mover: "atlas", drone: "nimbus", courier: "kite", arm: "forge", truck: "harbor",
+  cleaner: "sable", field: "juno", diver: "reef",
   rover: "osr", disc: "turtlebot4", agent: "rosa", unit: "turtlebot4",
 } as const;
 

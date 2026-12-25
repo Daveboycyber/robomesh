@@ -1,3 +1,4 @@
+import { Loud } from "@/brand/Loud";
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import type { Stack } from "@/landing/three/stack";
 import { BiddingScreen, ConnectScreen, EscrowScreen, IdentityScreen, TeamScreen } from "./exhibits";
@@ -15,35 +16,35 @@ type Tech = {
 const TECH: Tech[] = [
   {
     id: "connect", name: "Connect", ask: "Choose what you want to connect", Screen: ConnectScreen,
-    title: "Any machine can join",
+    title: "*Any* machine can join",
     text: "Who are you, what would you charge, and you have the job. A machine that can answer those three messages can work here, whoever built it.",
     facts: [["3", "messages make up the whole protocol"], ["5 sec", "to name a price, or the mesh moves on"], ["15 sec", "between check-ins, so a lost machine is noticed"]],
     list: { head: "Ways in", items: [["ROS 2", "Checked in simulators"], ["PX4 and ArduPilot", "Checked in simulators"], ["A2A agents", "Checked with a sample agent"], ["Your own code", "One file"], ["LeRobot", "Planned"]] },
   },
   {
     id: "identity", name: "Identity", ask: "Try to change a bid after it is signed", Screen: IdentityScreen,
-    title: "Nobody can speak for another robot",
+    title: "*Nobody* can speak for another robot",
     text: "A robot's name on the mesh is made from its own key, and it signs every call it makes. RoboMesh signs its awards back, so both sides can check.",
     facts: [["Once", "is how often a signature works. A copy is refused"], ["1 min", "is how long it stays valid"], ["Same id", "each time it returns, so its record follows"]],
     list: { head: "Signatures", items: [["Ed25519", "Runs today"], ["Ed25519 with ML-DSA-65, for the post-quantum era", "Designed"]] },
   },
   {
     id: "bidding", name: "Bidding", ask: "Change a robot's record and watch the order", Screen: BiddingScreen,
-    title: "Price, weighed by trust",
+    title: "Price, weighed by *trust*",
     text: "Machines name their own price. The mesh weighs each one against the robot's record, so a reliable machine can beat a slightly lower offer.",
     facts: [["5", "rounds at most to bring the price down"], ["0 to 100", "is a robot's score. New ones are ranked as a 60"], ["You", "make the choice. The ranking is only advice"]],
     list: { head: "What counts towards a score", items: [["Jobs finished", "Raises it"], ["Jobs given back", "Lowers it"], ["Disputes that end in a refund", "Lowers it"], ["Disputes that end without one", "Lowers it, by half as much"]] },
   },
   {
     id: "escrow", name: "Escrow", ask: "Choose how the job ends, and see who is paid", Screen: EscrowScreen,
-    title: "Money waits for the work",
+    title: "Money *waits* for the work",
     text: "The agreed amount is held while the robot works. It is released only after a signed report, once you have had time to object.",
     facts: [["24 hours", "to dispute the work before the owner is paid"], ["3%", "fee, only on what the owner earns"], ["1", "payment for each job. A second is refused"]],
     list: { head: "Where it stands", items: [["Locks, holds, disputes, payouts", "Built and tested"], ["Real Pi", "Off until our wallet is approved"], ["First live payment", "Next"]] },
   },
   {
     id: "teamwork", name: "Teamwork", ask: "Hire helpers until the budget runs out", Screen: TeamScreen,
-    title: "Robots that hire robots",
+    title: "Robots that *hire* robots",
     text: "The winner can split a job and hire others for the parts it cannot do. Together they can never cost more than the job pays.",
     facts: [["1 level", "deep. Hired help cannot pass the work on"], ["6 tools", "let an AI assistant run jobs here, over MCP"], ["0 keys", "or payer details in anything robots share"]],
     list: { head: "What robots share", items: [["Named places", "Where rack 4 is"], ["Observations", "What they saw there"], ["Learning samples", "From each signed report"]] },
@@ -114,7 +115,7 @@ export function Technology() {
 
       <div className="tower-text">
         <header>
-          <h1>What every job stands on</h1>
+          <h1><Loud>{"What every job *stands on*"}</Loud></h1>
           <p className="lead">Five layers let machines that have never met agree on work, and trust the result. Scroll to go through them one at a time. Each has something to try.</p>
         </header>
 
@@ -122,7 +123,7 @@ export function Technology() {
           <section key={id} id={id} className={`floor-of f-${id}${i % 2 ? " odd" : ""}`} aria-label={name}>
             <div className="tile-title">
               <span className="art lart" aria-hidden="true">{CARDS.find((c) => c.id === id)!.art}</span>
-              <h2>{title}</h2>
+              <h2><Loud>{title}</Loud></h2>
               <p>{text}</p>
             </div>
             <div className="tile-try ink">
@@ -140,9 +141,8 @@ export function Technology() {
         ))}
 
         <section className="above" aria-label="Planned">
-          <h2>Two more layers are planned</h2>
+          <h2><Loud>{"*One more* layer is planned"}</Loud></h2>
           <div>
-            <a href="/whitepaper/#next"><strong>A chain of our own</strong><p>Records kept by independent nodes, so that no single company can change them. That includes us.</p></a>
             <a href="/whitepaper/#next"><strong>AI on watch</strong><p>Models that look for trouble in traffic and transactions. They raise a flag, and people decide.</p></a>
           </div>
         </section>

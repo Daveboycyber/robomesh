@@ -1,0 +1,27 @@
+/* The privacy policy and the terms, set like the whitepaper. */
+.brief { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 44px; }
+.brief li { padding: 24px 24px 26px; border-radius: 20px; background: var(--plate); }
+.brief strong { display: block; font-size: 20px; line-height: 1.2; letter-spacing: -0.015em; }
+.brief p { margin-top: 8px; color: var(--steel); }
+.legal table { min-width: 620px; }
+.legal td:first-child { font-weight: 600; }
+.legal td:nth-child(3) { white-space: nowrap; }
+.legal td:first-child:nth-last-child(2) { width: 56%; }
+.legal .updated { margin-top: 22px; color: var(--steel); }
+/* On a phone each row is a small card, so no column is hidden off to the side. */
+@media screen and (max-width: 640px) {
+  .legal table { min-width: 0; }
+  .legal thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .legal :is(tbody, tr, td) { display: block; }
+  .legal tr { padding: 14px 0 16px; border-top: 1.5px solid var(--edge); }
+  .legal td { padding: 2px 0; border: 0; }
+  .legal td:last-child { color: var(--hot-text); font-weight: 600; white-space: normal; }
+}
+
+@page { @top-right { content: "RoboMesh"; font: 9pt "Poppins", Arial, sans-serif; color: #595957; } }
+@media print {
+  .wp.legal > header { display: block !important; padding-bottom: 8mm; }
+  .wp.legal h1 { font-size: 30pt; }
+  .legal table { min-width: 0; }
+  .legal td:nth-child(3) { white-space: normal; }
+}

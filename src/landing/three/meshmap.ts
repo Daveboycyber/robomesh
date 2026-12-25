@@ -1,6 +1,7 @@
 import { Group, Mesh, MeshBasicMaterial, TorusGeometry, Vector3, type MeshStandardMaterial } from "three";
 import { MODELS } from "./machines";
-import { BUILD, type RobotId } from "./robots";
+import { BUILD } from "./fleet";
+import type { RobotId } from "./robots";
 import { createStage, ease, ORANGE, type Stage } from "./stage";
 import { link } from "./story";
 
@@ -17,7 +18,8 @@ type Place = (id: string, x: number, y: number, height: number) => void;
 const floorFor = (aspect: number) => (aspect < 1.2 ? { wide: 7.6, deep: 9.4 } : { wide: 12.4, deep: 7.4 });
 /** Our own robots were made for a stage of their own, so bring them to one size. */
 const SIZE: Record<RobotId, [scale: number, height: number]> = {
-  harbor: [0.56, 2.4], atlas: [0.78, 2.1], kite: [0.96, 1.7], forge: [0.72, 1.9], nimbus: [0.72, 2.5],
+  harbor: [0.5, 1.7], atlas: [0.72, 2.4], kite: [0.84, 1.8], forge: [0.66, 2], nimbus: [0.7, 2.4],
+  sable: [0.86, 1.5], juno: [0.74, 1.7], reef: [0.84, 1.9],
 };
 const isOurs = (model: string): model is RobotId => model in SIZE;
 

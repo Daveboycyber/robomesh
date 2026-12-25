@@ -1,3 +1,4 @@
+import { Loud } from "@/brand/Loud";
 import { useEffect, useRef, useState } from "react";
 import { MachineIcon } from "@/brand/Machines";
 import { CHECKED, openMachines, repoUrl } from "@/data/openMachines";
@@ -6,7 +7,7 @@ import type { Showroom } from "./three/showroom";
 const stars = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 const IDS = openMachines.map((m) => m.id);
 
-/** A turntable of open-source machines, with the one in front described beside it. */
+/** Open-source machines on the dotted floor: the chosen one stands in front, described beside it, with a picture of each below. */
 export function OpenMachines() {
   const [at, setAt] = useState(0);
   const [flat, setFlat] = useState(false);
@@ -51,7 +52,7 @@ export function OpenMachines() {
     <div className="showroom">
       <div className="wheel3d" ref={host}>{flat ? <MachineIcon agent={m} size={340} /> : null}</div>
       <div className="show-words">
-        <h2>Built for machines that already exist</h2>
+        <h2><Loud>{"Built for machines that *already exist*"}</Loud></h2>
         <p className="show-lead">Open-source robots and agents can do the work today. What they lack is a shared way to be found, priced and paid.</p>
 
         <div className="show-card" key={m.id}>
@@ -73,7 +74,7 @@ export function OpenMachines() {
       <div className="show-names" role="group" aria-label="Open machines">
         <button type="button" className="step" aria-label="Previous machine" onClick={() => choose(at - 1)}><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4l-6 6 6 6" /></svg></button>
         <div ref={names}>
-          {openMachines.map((x, i) => <button key={x.id} type="button" aria-pressed={i === at} onClick={() => choose(i)}>{x.name}</button>)}
+          {openMachines.map((x, i) => <button key={x.id} type="button" aria-pressed={i === at} onClick={() => choose(i)}><img src={`/robots/${x.id}.webp`} alt="" width={96} height={96} loading="lazy" /><span>{x.name}</span></button>)}
         </div>
         <button type="button" className="step" aria-label="Next machine" onClick={() => choose(at + 1)}><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4l6 6-6 6" /></svg></button>
       </div>
