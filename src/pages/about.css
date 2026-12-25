@@ -1,5 +1,5 @@
 .company-page { overflow-x: clip; }
-.company-page h2 { font-size: clamp(36px, 5vw, 70px); font-stretch: 118%; font-weight: 700; line-height: 1; letter-spacing: -0.04em; }
+.company-page h2 { font-size: var(--h2); font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; }
 
 /* Kite-3 introduces us */
 .meet { position: relative; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-content: center; gap: 0 4vw; min-height: max(780px, 100vh); min-height: max(780px, 100svh); padding: 110px var(--gut) 40px; }
@@ -11,20 +11,20 @@
 .flat-bot { background: url(/robots/kite.webp) 50% 40% / 420px no-repeat; }
 .meet-words, .talk { position: relative; z-index: 1; }
 .meet-words { align-self: center; }
-.meet h1 { font-size: clamp(42px, 5.5vw, 94px); }
+.meet h1 { font-size: var(--h1); }
 .meet .lead { max-width: 44ch; margin-top: 24px; font-size: clamp(17px, 1.4vw, 20px); color: var(--steel); }
 .talk { align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; gap: 380px; pointer-events: none; }
 .bubble { position: relative; align-self: center; width: min(430px, 100%); min-height: 132px; padding: 22px 26px; border-radius: 24px; background: #0a0a0a; color: #fff; font-size: 18px; line-height: 1.45; animation: say 0.35s cubic-bezier(0.3, 1.4, 0.5, 1); }
 .bubble::after { content: ""; position: absolute; left: 50%; bottom: -13px; width: 28px; height: 28px; margin-left: -14px; border-radius: 0 0 7px 0; background: inherit; transform: rotate(45deg); }
 @keyframes say { from { opacity: 0; transform: translateY(12px) scale(0.95); } }
 .asks { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.asks button { min-height: 46px; padding: 0 19px; border: 0; border-radius: 23px; background: var(--plate); font-weight: 580; pointer-events: auto; transition: background 0.2s, color 0.2s; }
+.asks button { min-height: 46px; padding: 0 19px; border: 0; border-radius: 23px; background: var(--plate); font-weight: 500; pointer-events: auto; transition: background 0.2s, color 0.2s; }
 .asks button:hover { background: #0a0a0a; color: #fff; }
 .asks [aria-pressed="true"], .asks [aria-pressed="true"]:hover { background: var(--orange); color: #0a0a0a; }
 
 /* What we believe */
 .belief { padding: clamp(90px, 14vw, 200px) var(--gut); }
-.belief p { max-width: 1240px; margin-inline: auto; font-size: clamp(30px, 5vw, 74px); font-stretch: 114%; font-weight: 660; line-height: 1.1; letter-spacing: -0.035em; text-wrap: wrap; }
+.belief p { max-width: 1240px; margin-inline: auto; font-size: var(--h2); font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; text-wrap: wrap; }
 .belief span { color: #c3c3bf; transition: color 0.35s; }
 .belief .lit { color: var(--ink); }
 
@@ -32,7 +32,7 @@
 .rules, .trail, .serve { max-width: calc(1320px + 2 * var(--gut)); margin-inline: auto; padding-inline: var(--gut); }
 .rules ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 44px; }
 .rules a { display: flex; flex-direction: column; height: 100%; min-height: 290px; padding: 30px; border-radius: 28px; background: var(--plate); text-decoration: none; transition: background 0.25s, color 0.25s; }
-.rules strong { font-size: clamp(27px, 3.1vw, 46px); font-stretch: 116%; font-weight: 680; line-height: 1.02; letter-spacing: -0.035em; }
+.rules strong { font-size: var(--h2); font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; }
 .rules p { max-width: 44ch; margin-top: auto; padding-top: 34px; font-size: 18px; }
 .rules span { margin-top: 16px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 3px; text-underline-offset: 6px; }
 .rules a:is(:hover, :focus-visible) { background: var(--orange); color: #0a0a0a; }
@@ -46,10 +46,10 @@
 .stackpaper i, .stackpaper article { position: absolute; inset: 0; border-radius: 14px; }
 .stackpaper i { background: #bdbdb9; transform: translateZ(-34px) translate(16px, 16px); }
 .stackpaper i + i { background: var(--orange); transform: translateZ(-17px) translate(8px, 8px); }
-.stackpaper article { display: flex; flex-direction: column; padding: 28px; background: #fff; }
-.stackpaper strong { font-size: 31px; font-stretch: 116%; line-height: 1; letter-spacing: -0.035em; }
+.stackpaper article { display: flex; flex-direction: column; padding: 28px; background: var(--card); }
+.stackpaper strong { font-size: 31px; line-height: 1.1; letter-spacing: -0.025em; }
 .stackpaper ol { display: grid; margin-top: auto; }
-.stackpaper li { padding: 6px 0; border-top: 1px solid #d2d2ce; font-size: 15px; line-height: 1.35; }
+.stackpaper li { padding: 6px 0; border-top: 1px solid var(--edge); font-size: 15px; line-height: 1.35; }
 .stackpaper span { margin-top: 12px; font-size: 14px; color: #595957; }
 
 /* Where we are */
@@ -60,13 +60,13 @@
 .trail li:nth-child(4)::before { width: 33px; height: 33px; top: -18px; background: var(--orange); }
 .trail li:last-child::before { background: var(--bg); box-shadow: inset 0 0 0 3px var(--ink); }
 .trail span { color: var(--steel); }
-.trail strong { display: block; margin-top: 6px; font-size: 25px; font-stretch: 112%; line-height: 1.12; letter-spacing: -0.02em; }
+.trail strong { display: block; margin-top: 6px; font-size: 25px; line-height: 1.12; letter-spacing: -0.02em; }
 .trail p { margin-top: 10px; color: var(--steel); }
 
 .serve { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 30px 5vw; padding-block: clamp(90px, 11vw, 160px) 60px; }
 .serve dl > div { padding: 24px 0; border-top: 1.5px solid var(--edge); }
 .serve dl > div:first-child { padding-top: 0; border: 0; }
-.serve dt { font-size: clamp(25px, 2.6vw, 38px); }
+.serve dt { font-size: var(--h3); }
 .serve dd { margin-top: 6px; font-size: 19px; }
 
 @media (max-width: 900px) {

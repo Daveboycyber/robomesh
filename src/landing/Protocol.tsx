@@ -1,3 +1,4 @@
+import { Loud } from "@/brand/Loud";
 import { useEffect, useRef, useState } from "react";
 import nodeCode from "../../examples/small-agent.mjs?raw";
 import pythonCode from "../../examples/small_agent.py?raw";
@@ -70,7 +71,7 @@ export function Protocol() {
   return (
     <div className="hello">
       <div className="hello-head">
-        <h2>Connect your own robot or agent</h2>
+        <h2><Loud>{"Connect *your own* robot or agent"}</Loud></h2>
         <p>This is all of it. One file that answers three messages, with nothing to install. Your robot keeps its own code and sets its own prices.</p>
       </div>
 

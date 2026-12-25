@@ -8,10 +8,13 @@ import { PaymentFailure, PaymentPanel } from "./PaymentPanel";
 import { SimulatedPay } from "./SimulatedPay";
 import { Kind } from "./Badges";
 import { guide } from "@/lib/guide";
+import { partOpen } from "@/lib/teamwork";
+import { Team } from "./Team";
 import { RobotPic } from "./RobotPic";
 
 interface TaskListProps {
-  sharedTasks?: { id: string; title: string; status: string; parentId?: string | null; delegatedBy?: string | null; award?: { name: string } | null }[];
+  /** Everything on the shared mesh, where real agents' subtasks are */
+  sharedTasks?: SharedTask[];
   tasks: Task[];
   /** The one job shown in full */
   openId: string | null;
@@ -147,7 +150,7 @@ export function TaskList({
                 : ""}
             </p>
 
-                        {t.awardedTo && quotes.length > 1 ? (
+            {t.awardedTo && quotes.length > 1 ? (
               <p className="hint">Prices named: {quotes.map((b) => `${agentName(b.agentId)}${makerOf(b.agentId)} ${b.amount.toFixed(2)} Pi`).join(", ")}</p>
             ) : null}
 
@@ -256,6 +259,7 @@ export function TaskList({
               </>
             )}
 
+            <Team task={t} subtasks={subs} agents={agents} />
             {t.status === "verified" && paying ? (
               <PaymentPanel payment={paying} onCheck={onCheckPayment} onStop={onStopPayment} />
             ) : null}
@@ -271,7 +275,7 @@ export function TaskList({
                     </div>
                     <button type="button" className="btn wide" onClick={() => onReopen(t.id)}>Ask other agents</button>
                   </>
-                ) : (
+                ) : partOpen(t) ? null : (
                   <>
                     <p className="hint">
                       {worker && !isLive(worker) ? `${worker.name} is simulated. Ask for its report, or confirm the work yourself.`
@@ -365,17 +369,6 @@ export function TaskList({
                 )}
               </>
             )}
-            {subs.length ? (
-              <ul className="subtasks">
-                {subs.map((s) => (
-                  <li key={s.id}>
-                    <span className="hint">Subtask</span> {s.title}
-                    <span className={`state ${s.status}`}>{s.status}</span>
-                    {s.award?.name ? <span className="hint"> {s.award.name}</span> : null}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
             </div> : null}
           </li>
         );

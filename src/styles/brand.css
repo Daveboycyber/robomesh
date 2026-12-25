@@ -1,14 +1,19 @@
-/* RoboMesh brand: soft white and black, with orange for the job. Archivo set wide for headings. */
+/* RoboMesh brand: cream and black, with orange for the job. Headings share three sizes: --h1, --h2 and --h3. */
 :root {
   color-scheme: light;
   --orange: #ff5a1f;
   --r: 14px;
   --gut: max(20px, 5vw, env(safe-area-inset-left, 0px));
-  --font: "Archivo Variable", "Archivo", "Helvetica Neue", Arial, sans-serif;
-  --bg: #f3f3f1; --ink: #0a0a0a; --steel: #595957;
-  --plate: #fff; --plate-2: #e6e6e3; --edge: #d2d2ce; --hot-text: #b93807;
+  /* Poppins for everything people read. Archivo for the logo, and for labels that need its narrow cut. */
+  --font: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-loud: "Archivo Variable", "Arial Narrow", Arial, sans-serif;
+  /* The page and the cards on it. Unlike --bg and --plate, these stay light inside .ink. */
+  --page: #f3eee1; --card: #fcf9f1;
+  --h1: clamp(31px, 2.2vw + 22px, 58px); --h2: clamp(24px, 1.3vw + 18px, 38px); --h3: clamp(20px, 0.7vw + 17px, 27px);
+  --bg: var(--page); --ink: #0a0a0a; --steel: #595957;
+  --plate: var(--card); --plate-2: #e7e0cf; --edge: #d5cdba; --hot-text: #b93807;
 }
-/* Black panels on the white page. */
+/* Black panels on the cream page. */
 .ink {
   color-scheme: dark;
   --bg: #0a0a0a; --ink: #fff; --steel: #a8a8a6;
@@ -27,15 +32,17 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
 }
-h1, h2, h3 { font-stretch: 112%; font-weight: 620; line-height: 1.06; letter-spacing: -0.025em; margin: 0; text-wrap: balance; }
+h1, h2, h3 { font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; margin: 0; text-wrap: balance; }
 p { margin: 0; text-wrap: pretty; }
 ul, ol, dl, dd, figure { margin: 0; padding: 0; list-style: none; }
+/* Story pictures are drawn on nothing, so the page colour behind them always matches. */
+img[src^="/stories/"] { background: var(--page); }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; }
 
-.logo { display: inline-flex; align-items: center; gap: 10px; font-stretch: 112%; font-weight: 650; font-size: 19px; letter-spacing: -0.02em; }
+.logo { font-family: var(--font-loud); display: inline-flex; align-items: center; gap: 10px; font-stretch: 112%; font-weight: 650; font-size: 19px; letter-spacing: -0.02em; }
 a:has(> .logo) { display: inline-flex; }
 .mark { color: var(--ink); flex: none; }
 .mark { overflow: visible; }
@@ -66,12 +73,19 @@ a:has(> .logo) { display: inline-flex; }
 @keyframes blink { 0%, 9%, 18%, 100% { transform: scaleY(1); } 4%, 13% { transform: scaleY(0.1); } }
 .mark-hand { fill: var(--orange); }
 
+/* Headlines are thin capitals, and the word that matters is bold. On a page's main headline it is underlined too. */
+.quiet { text-transform: uppercase; font-weight: 300; letter-spacing: -0.015em; }
+.loud { font-weight: 700; }
+h1 .quiet { font-weight: 200; }
+h1 .loud { text-decoration: underline var(--orange) 0.075em; text-underline-offset: 0.13em; text-decoration-skip-ink: none; }
+h1:has(.quiet) { line-height: 1.2; }
+
 .btn {
   display: inline-flex; align-items: center; justify-content: center;
   min-height: 44px; padding: 0 18px;
   border: 1px solid var(--edge); border-radius: 10px;
   background: var(--plate); color: var(--ink);
-  font-weight: 560; text-decoration: none; white-space: nowrap;
+  font-weight: 500; text-decoration: none; white-space: nowrap;
   transition: background 0.15s, border-color 0.15s;
 }
 .btn:hover:not(:disabled) { background: var(--plate-2); border-color: #5e5e5e; }
@@ -79,7 +93,7 @@ a:has(> .logo) { display: inline-flex; }
 .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--bg); font-weight: 600; }
 .btn.primary:hover:not(:disabled) { background: var(--orange); border-color: var(--orange); color: #000; }
 .btn.dark { background: #0a0a0a; border-color: #0a0a0a; color: #fff; }
-.btn.dark:hover:not(:disabled) { background: #fff; border-color: #fff; color: #0a0a0a; }
+.btn.dark:hover:not(:disabled) { background: var(--card); border-color: var(--card); color: #0a0a0a; }
 .btn.small { padding: 0 14px; font-size: 14px; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -98,7 +112,7 @@ a:has(> .logo) { display: inline-flex; }
 .beta button:hover { color: #fff; }
 
 /* Machines */
-.machine { --l: #dededb; --rr: #b9b9b6; --t: #fff; --s: #111; stroke-linejoin: round; stroke-linecap: round; }
+.machine { --l: #54575b; --rr: #35373a; --t: #7d8186; --s: #111; stroke-linejoin: round; stroke-linecap: round; }
 .iso polygon { stroke: var(--s); stroke-width: 1.1; }
 .iso .f-l { fill: var(--l); } .iso .f-r { fill: var(--rr); } .iso .f-t { fill: var(--t); }
 .iso.hot .f-l { fill: #e04a12; } .iso.hot .f-r { fill: #a93407; } .iso.hot .f-t { fill: #ff7a48; }
@@ -141,7 +155,7 @@ a:has(> .logo) { display: inline-flex; }
 }
 .node.dim { color: var(--steel); }
 .node-name { font-weight: 600; padding: 2px 7px; border-radius: 6px; background: color-mix(in srgb, var(--plate) 86%, transparent); }
-.node-tag { padding: 4px 9px; border-radius: 7px; background: var(--ink); color: var(--bg); font-weight: 620; white-space: nowrap; }
+.node-tag { padding: 4px 9px; border-radius: 7px; background: var(--ink); color: var(--bg); font-weight: 600; white-space: nowrap; }
 .node-tag.quiet { background: var(--plate-2); color: var(--steel); font-weight: 500; font-size: 13px; padding: 3px 8px; }
 @media (max-width: 640px) {
   .body { transform: scale(0.66); }

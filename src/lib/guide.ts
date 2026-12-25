@@ -1,5 +1,6 @@
 import type { Agent, Task } from "@/types";
 import { isLive, isOpen } from "./mesh";
+import { partOpen } from "./teamwork";
 import type { SharedTask } from "./sharedMesh";
 
 export interface Guide {
@@ -32,6 +33,7 @@ export function guide(task: Task, agents: Agent[], held?: SharedTask): Guide {
   }
   if (task.status === "working") {
     if (!worker || worker.status === "offline") return say(`${name} lost its connection. Wait, or ask other robots.`, true);
+    if (partOpen(task)) return say(`${name} hired ${agents.find((a) => a.id === task.part!.agentId)?.name ?? "another robot"} for part of the job. Waiting for it to finish.`);
     return isLive(worker) ? say(`${name} is working. Its report will appear here.`) : say(`${name} has the job. Ask for its report.`, true);
   }
   if (task.settlement?.state === "held") return say("The money is set aside. Accept the work, or reject it.", true);

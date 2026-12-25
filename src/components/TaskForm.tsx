@@ -70,7 +70,7 @@ export function TaskForm({ agents, requester, onRequester, need, onNeed, blocked
       </div>
       <p className="field-error" id="amount-error" role="alert">{errors.amount}</p>
       <Dropdown id="requester" label="Who needs the help?" value={requester.id} onChange={onRequester} options={agents.map((a) => ({
-        value: a.id, label: a.name, note: a.status === "offline" ? "Switched off" : a.role, picture: <RobotPic agent={a} size={40} />,
+        value: a.id, label: a.name, note: a.status === "offline" ? (a.shared ? "Not connected" : "Switched off") : a.role, picture: <RobotPic agent={a} size={40} />,
       }))} />
       <p className="hint">
         {blocked ? null : !free.length ? <strong>{able.map((a) => a.name).join(", ")} can do this, but {able.length === 1 ? "is" : "are"} on another job and may not answer. </strong> : null}

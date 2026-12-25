@@ -36,12 +36,13 @@ const Line = ({ a, b, cls = "wire" }: { a: string; b: string; cls?: string }) =>
 function Mover() {
   return (
     <>
-      <Disc x={0} y={0} r={36} cls="shade" />
-      <Box x={-26} y={-18} z={2} w={52} d={36} h={5} />
-      <Box x={-30} y={-21} z={7} w={60} d={42} h={11} />
-      <Box x={-30} y={-21} z={18} w={10} d={42} h={26} />
-      <Box x={-14} y={-16} z={18} w={36} d={32} h={22} hot />
-      <Line a={p(-14, 0, 40)} b={p(22, 0, 40)} cls="seam" />
+      <Disc x={0} y={0} r={26} cls="shade" />
+      {[-13, 4].map((y) => <Box key={y} x={-6} y={y} w={11} d={9} h={32} />)}
+      <Box x={-9} y={-15} z={32} w={17} d={30} h={30} />
+      <Box x={-6} y={-7} z={65} w={13} d={14} h={14} />
+      <Box x={8} y={-21} z={38} w={6} d={6} h={18} />
+      <Box x={10} y={-16} z={32} w={22} d={32} h={20} hot />
+      <Box x={8} y={16} z={38} w={12} d={6} h={18} />
     </>
   );
 }
@@ -62,12 +63,12 @@ function Drone() {
 function Courier() {
   return (
     <>
-      <Disc x={0} y={0} r={30} cls="shade" />
-      {[-18, 0, 18].map((x) => <Disc key={x} x={x} y={19} z={5} r={6} cls="wheel" />)}
-      <Box x={-26} y={-16} z={7} w={52} d={32} h={20} />
-      <Box x={-26} y={-16} z={27} w={52} d={32} h={6} hot />
-      <Line a={p(-22, -12, 33)} b={p(-22, -12, 66)} />
-      <polygon className="flag" points={[p(-22, -12, 66), p(-8, -12, 61), p(-22, -12, 55)].join(" ")} />
+      <Disc x={0} y={0} r={32} cls="shade" />
+      {[-25, 17].map((x) => <Box key={x} x={x} y={-15} w={7} d={6} h={24} />)}
+      <Box x={-28} y={-12} z={24} w={56} d={24} h={13} />
+      <Box x={28} y={-8} z={27} w={9} d={16} h={10} />
+      <Box x={-20} y={-10} z={37} w={32} d={20} h={16} hot />
+      {[-25, 17].map((x) => <Box key={x} x={x} y={10} w={7} d={6} h={24} />)}
     </>
   );
 }
@@ -90,21 +91,59 @@ function Arm() {
   );
 }
 
-function Crane() {
+function Truck() {
+  return (
+    <g transform="translate(0 2) scale(0.92)">
+      <Disc x={0} y={0} r={42} cls="shade" />
+      {[-24, 24].map((x) => <Disc key={x} x={x} y={21} z={7} r={8} cls="wheel" />)}
+      <Box x={-40} y={-19} z={8} w={58} d={38} h={38} />
+      <Box x={18} y={-19} z={8} w={20} d={38} h={24} />
+      <Box x={-40} y={-19} z={46} w={58} d={38} h={5} hot />
+    </g>
+  );
+}
+
+/** A floor cleaner: a low tank with a brush in front. */
+function Cleaner() {
   return (
     <>
-      <g transform="translate(0 -4) scale(0.8)">
-      <Disc x={0} y={0} r={42} cls="shade" />
-      <Box x={-34} y={-24} w={6} d={6} h={74} />
-      <Box x={28} y={-24} w={6} d={6} h={74} />
-      <Box x={-34} y={18} w={6} d={6} h={74} />
-      <Line a={p(-12, 0, 74)} b={p(-12, 0, 44)} />
-      <Line a={p(12, 0, 74)} b={p(12, 0, 44)} />
-      <Box x={-20} y={-10} z={24} w={40} d={20} h={20} hot />
-      <Box x={28} y={18} w={6} d={6} h={74} />
-      <Box x={-38} y={-26} z={74} w={76} d={8} h={7} />
-      <Box x={-38} y={18} z={74} w={76} d={8} h={7} />
-      </g>
+      <Disc x={0} y={0} r={32} cls="shade" />
+      <Box x={-24} y={-18} z={3} w={46} d={36} h={26} />
+      <Box x={22} y={-20} z={1} w={8} d={40} h={8} />
+      <Box x={-18} y={-13} z={29} w={28} d={26} h={6} hot />
+      <Line a={p(-24, -16, 29)} b={p(-30, -16, 48)} cls="limb" />
+      <Line a={p(-24, 16, 29)} b={p(-30, 16, 48)} cls="limb" />
+      <Line a={p(-30, -16, 48)} b={p(-30, 16, 48)} cls="limb" />
+    </>
+  );
+}
+
+/** A field robot: four tall wheels under a solar roof. */
+function Field() {
+  return (
+    <>
+      <Disc x={0} y={0} r={36} cls="shade" />
+      {[-24, 24].map((x) => <Box key={x} x={x - 7} y={-27} w={14} d={6} h={18} />)}
+      {[-24, 24].map((x) => <Box key={x} x={x - 2} y={-26} z={18} w={4} d={4} h={26} />)}
+      <Box x={-24} y={-9} z={18} w={48} d={18} h={12} />
+      <Box x={-10} y={-7} z={30} w={20} d={14} h={8} hot />
+      {[-24, 24].map((x) => <Box key={x} x={x - 7} y={21} w={14} d={6} h={18} />)}
+      {[-24, 24].map((x) => <Box key={x} x={x - 2} y={22} z={18} w={4} d={4} h={26} />)}
+      <Box x={-30} y={-26} z={44} w={60} d={52} h={3} />
+    </>
+  );
+}
+
+/** An underwater inspector: an open frame under a float. */
+function Diver() {
+  return (
+    <>
+      <Disc x={0} y={0} r={26} cls="shade" />
+      <Box x={-28} y={-20} z={16} w={56} d={5} h={18} />
+      <Box x={-20} y={-7} z={20} w={44} d={14} h={12} />
+      <Box x={-28} y={15} z={16} w={56} d={5} h={18} />
+      <Box x={-26} y={-20} z={36} w={52} d={40} h={11} hot />
+      {[-12, 12].map((x) => <Disc key={x} x={x} y={0} z={47} r={8} cls="rotor" />)}
     </>
   );
 }
@@ -165,7 +204,8 @@ function AgentStack() {
 }
 
 const MACHINES: Record<NonNullable<Agent["look"]>, () => ReactNode> = {
-  mover: Mover, drone: Drone, courier: Courier, arm: Arm, crane: Crane, unit: Unit,
+  mover: Mover, drone: Drone, courier: Courier, arm: Arm, truck: Truck, unit: Unit,
+  cleaner: Cleaner, field: Field, diver: Diver,
   rover: Rover, disc: DiscBot, agent: AgentStack,
 };
 
@@ -176,7 +216,10 @@ export function machineKind(agent: Drawn): NonNullable<Agent["look"]> {
   if (agent.look && agent.look in MACHINES) return agent.look;
   const has = (...caps: string[]) => caps.some((c) => agent.capabilities.includes(c));
   if (has("aerial")) return "drone";
-  if (has("heavy-lift", "container")) return "crane";
+  if (has("underwater", "hull-check")) return "diver";
+  if (has("haul", "road", "heavy-lift", "container")) return "truck";
+  if (has("scrub", "vacuum")) return "cleaner";
+  if (has("weed", "sow", "crop-care")) return "field";
   if (has("assemble", "tool-change")) return "arm";
   if (has("package", "doorstep")) return "courier";
   if (has("lift", "pallet")) return "mover";

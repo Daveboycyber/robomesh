@@ -4,7 +4,12 @@ import { createStage, ease } from "./stage";
 export interface Lineup { choose(id: RobotId): void; dispose(): void }
 
 /** Where the machines that were not asked wait, left to right. */
-const BACK: [number, number][] = [[-3, -7.5], [0.4, -9.5], [3.7, -7.5], [6.6, -6]];
+const BACK: [number, number][] = [[-3.4, -7.5], [-1.5, -9.5], [3.9, -7.5], [7, -6], [1.7, -13.5], [7.6, -11.5], [11.5, -9]];
+
+/** How large each is drawn when it is chosen, so that a truck and a drone both fill the stage. */
+const FRONT: Record<RobotId, number> = {
+  harbor: 0.74, atlas: 1.02, kite: 1.2, forge: 1, nimbus: 1.05, sable: 1.4, juno: 1.2, reef: 1.25,
+};
 
 /** The chosen robot stands in front and turns; drag to turn it yourself. */
 export function createLineup(host: HTMLElement, first: RobotId): Lineup {
@@ -19,7 +24,7 @@ export function createLineup(host: HTMLElement, first: RobotId): Lineup {
       const on = r.id === chosen;
       const [x, z] = on ? [0, 0] : BACK[slot++];
       const g = r.group, speed = stage.still ? 99 : 4.5;
-      const size3 = on ? (r.id === "harbor" ? 0.72 : r.id === "kite" ? 1.35 : 1.1) : 0.8;
+      const size3 = on ? FRONT[r.id] : 0.8;
       g.position.x = ease(g.position.x, x, speed, dt);
       g.position.z = ease(g.position.z, z, speed, dt);
       g.scale.setScalar(ease(g.scale.x, size3, speed, dt));

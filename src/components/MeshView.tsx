@@ -1,5 +1,6 @@
 import type { Agent, Task } from "@/types";
 import { repoUrl } from "@/data/openMachines";
+import { TRY } from "@/data/connected";
 import { skillName } from "@/lib/skills";
 import type { SceneLink } from "@/brand/Scene";
 import { Kind } from "./Badges";
@@ -19,6 +20,7 @@ interface MeshViewProps {
 }
 
 const DOING: Record<Agent["status"], string> = { idle: "Free", negotiating: "Naming a price", working: "On a job", offline: "Switched off" };
+const doing = (a: Agent) => (a.shared && a.status === "offline" ? "Not connected" : DOING[a.status]);
 
 /** Links come from the tasks themselves: live bids, then the awarded agent. */
 function taskLinks(agents: Agent[], tasks: Task[]): SceneLink[] {
@@ -33,6 +35,8 @@ function taskLinks(agents: Agent[], tasks: Task[]): SceneLink[] {
       }
     } else if (task.status === "working" && task.awardedTo) {
       links.set(`${from}-${task.awardedTo}-won`, { from, to: task.awardedTo, kind: "won" });
+      // The robot it hired for part of the job
+      if (task.part?.state === "working") links.set(`${task.awardedTo}-${task.part.agentId}-won`, { from: task.awardedTo, to: task.part.agentId, kind: "won" });
     }
   }
   return [...links.values()];
@@ -54,7 +58,7 @@ export function MeshView({ agents, tasks, capabilityFilter, selectedId, onSelect
           selectedId={selectedId}
           onSelect={onSelect}
           dimmed={(a) => a.status === "offline" || (filtering && !matches(a))}
-          tag={(a) => (a.status === "idle" ? null : <span className={`spot-tag ${a.status}`}>{DOING[a.status]}</span>)}
+          tag={(a) => (a.status === "idle" ? null : <span className={`spot-tag ${a.status}`}>{doing(a)}</span>)}
         />
         <ul className="key" aria-label="What the map shows">
           <li><i className="k-bid" />Named a price</li>
@@ -67,13 +71,14 @@ export function MeshView({ agents, tasks, capabilityFilter, selectedId, onSelect
           <RobotPic agent={selected} size={84} />
           <div>
             <p><strong>{selected.name}</strong> <Kind agent={selected} /></p>
-            <p>{selected.role}, made by {selected.maker}. {DOING[selected.status]}.</p>
+            <p>{selected.role}, made by {selected.maker}. {doing(selected)}.</p>
             <p>Can do: {selected.capabilities.map(skillName).join(", ")}</p>
+            {TRY[selected.id] ? <p>Try a job like “{TRY[selected.id]}”. It bids when the job names a place it knows.</p> : null}
           </div>
           <div className="selected-actions">
             <button type="button" className="btn small" disabled={off} onClick={() => onPost(selected.id)}>Get help for {selected.name}</button>
             {selected.endpoint || selected.shared ? (
-              <span>{off ? "Lost connection, waiting for it to return" : selected.shared ? "Live on the shared mesh" : "Connected, live"}</span>
+              <span>{off ? "Not connected right now. It comes back by itself." : selected.shared ? "Live on the shared mesh" : "Connected, live"}</span>
             ) : (
               <button type="button" className="link" onClick={() => onPower(selected.id, off)}>{off ? "Switch on" : "Switch off"}</button>
             )}

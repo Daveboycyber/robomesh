@@ -1,4 +1,5 @@
 import { CircleGeometry, Mesh, MeshBasicMaterial } from "three";
+import { BUILD } from "./fleet";
 import { createStage, ease, ORANGE } from "./stage";
 
 export interface Portrait { nod(): void; dispose(): void }
@@ -12,7 +13,7 @@ export function createPortrait(host: HTMLElement): Portrait {
 
   const stage = createStage(host, ({ camera, size, robots, look, floor }, _t, dt) => {
     since += dt;
-    const kite = robots.find((r) => r.id === "kite")!;
+    const kite = robots[0];
     const hop = since < 0.55 ? Math.sin((since / 0.55) * Math.PI) : 0;
     kite.group.position.y = hop * 0.42;
     kite.group.rotation.y = ease(kite.group.rotation.y, -0.32 + look.x * 0.45, 5, dt);
@@ -23,8 +24,7 @@ export function createPortrait(host: HTMLElement): Portrait {
     camera.lookAt(0, 1.45, 0);
     floor.uniforms.uRipple.value = Math.max(0, 1 - since / 1.6);
     floor.uniforms.uRadius.value = Math.min(since, 2) * 5;
-  });
-  for (const r of stage.robots) r.group.visible = r.id === "kite";
+  }, { robots: () => [BUILD.kite()] });
   stage.scene.add(pool);
 
   return {

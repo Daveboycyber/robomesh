@@ -27,6 +27,7 @@ export function withStatus(agents: Agent[], tasks: Task[]): Agent[] {
   const working = new Set<string>(), bidding = new Set<string>();
   for (const t of tasks) {
     if (t.status === "working" && t.awardedTo) working.add(t.awardedTo);
+    if (t.status === "working" && t.part?.state === "working") working.add(t.part.agentId);
     if (isOpen(t)) t.bids.forEach((b) => b.active && bidding.add(b.agentId));
   }
   return agents.map((a) => {
@@ -60,7 +61,8 @@ function invite(task: Task, agents: Agent[], now: number): Pick<Task, "waiting" 
 
 export function matching(agents: Agent[], requesterId: string, need: string) {
   const q = need.trim().toLowerCase();
-  return agents.filter((a) => a.id !== requesterId && (!q || a.capabilities.some((c) => c.toLowerCase().includes(q))));
+  // A real agent that is away is not asked, so it does not count.
+  return agents.filter((a) => a.id !== requesterId && !(a.shared && a.status === "offline") && (!q || a.capabilities.some((c) => c.toLowerCase().includes(q))));
 }
 
 export function openTask(title: string, offer: number, requester: Agent, need: string, agents: Agent[], now = Date.now()): Task {
@@ -210,7 +212,7 @@ export function confirmDone(task: Task, note: string, agents: Agent[]): Task {
 export function reopen(task: Task, agents: Agent[], now = Date.now()): Task {
   if (task.status !== "working" && task.status !== "verified") return task;
   const open: Task = {
-    ...task, status: "open", awardedTo: undefined, proof: undefined, amount: task.offer ?? task.amount,
+    ...task, status: "open", awardedTo: undefined, proof: undefined, part: undefined, place: undefined, amount: task.offer ?? task.amount,
     round: 1, counterAmount: undefined,
     history: [...task.history, says("opened", `Taken back from ${nameOf(agents, task.awardedTo ?? "")} and reopened`, 1)],
   };

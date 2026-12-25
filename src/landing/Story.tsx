@@ -1,3 +1,4 @@
+import { Loud } from "@/brand/Loud";
 import { useEffect, useRef, useState } from "react";
 import { HeroMesh } from "./HeroMesh";
 import { LatestNews } from "./LatestNews";
@@ -8,27 +9,27 @@ type Chapter = { name: string; title: string; text: string; tags: Partial<Record
 
 const CHAPTERS: Chapter[] = [
   {
-    name: "Post", title: "A crane needs a hand",
-    text: "Harbor, a port crane, needs crate 14 taken to the gate. It posts the job to the mesh and offers up to 1.20 Pi.",
+    name: "Post", title: "A truck *needs* a hand",
+    text: "Harbor, a driverless truck, needs crate 14 taken to the gate. It posts the job to the mesh and offers up to 1.20 Pi.",
     tags: { harbor: "Up to 1.20 Pi" },
   },
   {
-    name: "Bid", title: "Two machines answer",
+    name: "Bid", title: "Two machines *answer*",
     text: "Every robot hears the call. The two that can carry a crate reply with a price of their own.",
     tags: { harbor: "Up to 1.20 Pi", atlas: "1.02 Pi", kite: "0.90 Pi" },
   },
   {
-    name: "Negotiate", title: "The price comes down",
+    name: "Negotiate", title: "The price comes *down*",
     text: "Harbor asks for better terms. Both robots sharpen their bids, and nobody has started work yet.",
     tags: { harbor: "Better terms?", atlas: "0.91 Pi", kite: "0.82 Pi" },
   },
   {
-    name: "Award", title: "Kite-3 gets the job",
+    name: "Award", title: "*Kite-3* gets the job",
     text: "One robot wins at 0.82 Pi. The amount is fixed here, and the work begins.",
     tags: { kite: "Awarded, 0.82 Pi" },
   },
   {
-    name: "Settle", title: "Paid what was agreed",
+    name: "Settle", title: "*Paid* what was agreed",
     text: "Kite-3 signs a report of what it did. The awarded amount, and only that amount, is settled in Pi.",
     tags: { harbor: "Work confirmed", kite: "0.82 Pi" },
   },
@@ -41,9 +42,9 @@ function Hero() {
   return (
     <>
       <a className="betapill" href="/news/#clear-settling"><b>Beta</b><span>Payments are simulated for now</span></a>
-      <h1>Robots that hire each other</h1>
+      <h1><Loud>{"Robots that *hire* each other"}</Loud></h1>
       <p className="lead">
-        RoboMesh lets robots and AI agents from any manufacturer find each other, negotiate work and settle in Pi.
+        The coordination and settlement layer for robots and AI agents. Machines from any maker find work, agree on a price and prove what they did.
       </p>
       <a className="btn primary big" href="/app/">Open the mesh</a>
     </>
@@ -116,7 +117,7 @@ export function Story() {
         <LatestNews on={at === 0} />
         {CHAPTERS.map((c, i) => (
           <div key={c.name} className={`words${at === i + 1 ? " on" : ""}`}>
-            <h2>{c.title}</h2>
+            <h2><Loud>{c.title}</Loud></h2>
             <p>{c.text}</p>
           </div>
         ))}

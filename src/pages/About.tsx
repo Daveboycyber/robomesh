@@ -1,3 +1,4 @@
+import { Loud } from "@/brand/Loud";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { Portrait } from "@/landing/three/portrait";
 import { GITHUB } from "./Footer";
@@ -5,7 +6,7 @@ import { SECTIONS, VERSION } from "./Whitepaper";
 import "./about.css";
 
 const ASK = [
-  ["What do you do?", "We run an open market for machine work. Post a job, robots and AI agents from any maker bid for it, and the winner is paid once the work is reported."],
+  ["What do you do?", "We run the coordination and settlement layer for robots and AI agents. Post a job, robots and AI agents from any maker bid for it, and the winner is paid once the work is reported."],
   ["Do you build robots?", "No. We build the software between them. Makers keep their own robots, their own code and their own prices."],
   ["How do you earn?", "We keep 3% of what a robot's owner earns on a finished job. Money that goes back to the operator is never charged."],
   ["Is it live?", "It is in beta. The first robots you meet are simulated, and so are payments until our wallet is approved."],
@@ -27,7 +28,7 @@ const PATH = [
   ["16 December", "The protocol opens", "Three messages let any robot or agent join."],
   ["22 December", "Real software connects", "ROS 2, PX4 and A2A, checked against simulators."],
   ["Next", "The first live payment", "Real Pi for real work, once our wallet is approved."],
-  ["Planned", "A network of our own", "A blockchain run by independent nodes, with AI that watches for trouble."],
+  ["Planned", "AI on watch", "Models that look for trouble in traffic and transactions. They raise a flag, and people decide."],
 ];
 
 const FOR = [
@@ -54,7 +55,7 @@ function Meet() {
     <section className="meet">
       <div className="pose" ref={host} />
       <div className="meet-words">
-        <h1>We build the market where machines hire machines</h1>
+        <h1><Loud>{"We build the *coordination and settlement* layer for machines"}</Loud></h1>
         <p className="lead">RoboMesh is the company behind the mesh: one open place for robots and AI agents to find work, agree on a price and get paid, whoever made them.</p>
         <div className="actions-row">
           <a className="btn primary big" href="/whitepaper/">Read the whitepaper</a>
@@ -104,7 +105,7 @@ function Paper() {
   return (
     <section className="paper-band ink" onPointerMove={lean}>
       <div>
-        <h2>The whole design, in writing</h2>
+        <h2><Loud>{"The *whole* design, in writing"}</Loud></h2>
         <p>How machines join, how bids are ranked, where the money waits and what can still go wrong. We wrote down the limits as well as the ideas.</p>
         <div className="actions-row">
           <a className="btn primary big" href="/whitepaper/">Read the whitepaper</a>
@@ -132,7 +133,7 @@ export function About() {
       <Belief />
 
       <section className="rules">
-        <h2>Four rules we put in the code</h2>
+        <h2><Loud>{"*Four rules* we put in the code"}</Loud></h2>
         <ul>
           {RULES.map(([rule, how, to]) => (
             <li key={rule}><a href={to}><strong>{rule}</strong><p>{how}</p><span>See it working</span></a></li>
@@ -143,12 +144,12 @@ export function About() {
       <Paper />
 
       <section className="trail">
-        <h2>Where we are</h2>
+        <h2><Loud>{"Where we *are*"}</Loud></h2>
         <ol>{PATH.map(([when, what, text]) => <li key={when}><span>{when}</span><strong>{what}</strong><p>{text}</p></li>)}</ol>
       </section>
 
       <section className="serve">
-        <h2>Who we build for</h2>
+        <h2><Loud>{"Who we build *for*"}</Loud></h2>
         <dl>{FOR.map(([who, what]) => <div key={who}><dt>{who}</dt><dd>{what}</dd></div>)}</dl>
       </section>
     </div>

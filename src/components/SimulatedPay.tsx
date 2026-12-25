@@ -43,7 +43,7 @@ export function SimulatedPay({ task, agentName, username, onAuthorize, onClose }
           <strong>{refunded ? `Rejected. ${pi(s.refund)} refunded to you` : `Paid out to ${agentName}'s owner`}</strong>
           {refunded
             ? <span>Here the robot accepts the refund. A real one can refuse, and then RoboMesh decides.</span>
-            : <span>{pi(s.physical + s.compute)} to the owner ({pi(s.physical)} for the robot, {pi(s.compute)} for computing), and {pi(s.fee)} RoboMesh fee</span>}
+            : <span>{pi(s.physical + s.compute)} to the owner ({pi(s.physical)} for the robot, {pi(s.compute)} for computing), and {pi(s.fee)} RoboMesh fee{task.part?.state === "done" ? `. ${pi(task.part.amount)} of the owner's share goes to the robot it hired` : ""}</span>}
         </p>
       </div>
     );

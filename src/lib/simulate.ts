@@ -4,6 +4,7 @@
  */
 import type { Agent, LedgerEntry, Task } from "@/types";
 import { says } from "./mesh";
+import { partOpen } from "./teamwork";
 
 /** The server's defaults: a 3% fee, and 80% of the rest to the physical robot. */
 const FEE = 0.03;
@@ -13,7 +14,7 @@ const cents = (n: number) => +n.toFixed(2);
 /** A simulated agent reports its job. Nothing is signed, and the report says so. */
 export function report(task: Task, agents: Agent[]): Task {
   const agent = agents.find((a) => a.id === task.awardedTo);
-  if (task.status !== "working" || !agent) return task;
+  if (task.status !== "working" || !agent || partOpen(task)) return task;
   return {
     ...task, status: "verified",
     proof: { summary: `${task.title}: done, no faults found`, telemetry: "battery: 86%; sensors: ok", at: Date.now(), by: "agent", simulated: true },

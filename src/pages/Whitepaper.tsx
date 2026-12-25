@@ -1,11 +1,12 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Loud } from "@/brand/Loud";
 import { Logo } from "@/brand/Logo";
 import { bidValue, scoreOf, split } from "@/lib/technology";
 import { GITHUB } from "./Footer";
 import { Formula, frac, LayersFigure, n, o, StatesFigure, sub, sup, t, Table, v } from "./paper-parts";
+import { Sections, type Section } from "./Sections";
 import "./whitepaper.css";
 
-export const VERSION = "Version 0.3, December 2026";
+export const VERSION = "Version 0.4, December 2026";
 const PDF = "/robomesh-whitepaper.pdf";
 
 const pi = (x: number) => (Math.round(x * 100) === +(x * 100).toFixed(6) ? x.toFixed(2) : String(+x.toFixed(4)));
@@ -25,7 +26,6 @@ const REFS: { key: string; by: string; title: string; where: string; url: string
   { key: "grover", by: "L. K. Grover", title: "A Fast Quantum Mechanical Algorithm for Database Search", where: "ACM Symposium on Theory of Computing, 1996", url: "https://doi.org/10.1145/237814.237866", site: "doi.org" },
   { key: "ducas", by: "L. Ducas and others", title: "CRYSTALS-Dilithium: A Lattice-Based Digital Signature Scheme", where: "IACR Transactions on Cryptographic Hardware and Embedded Systems 2018(1)", url: "https://doi.org/10.13154/tches.v2018.i1.238-268", site: "doi.org" },
   { key: "bindel", by: "N. Bindel, U. Herath, M. McKague and D. Stebila", title: "Transitioning to a Quantum-Resistant Public Key Infrastructure", where: "Post-Quantum Cryptography, 2017", url: "https://doi.org/10.1007/978-3-319-59879-6_22", site: "doi.org" },
-  { key: "castro", by: "M. Castro and B. Liskov", title: "Practical Byzantine Fault Tolerance and Proactive Recovery", where: "ACM Transactions on Computer Systems 20(4), 2002", url: "https://doi.org/10.1145/571637.571640", site: "doi.org" },
   { key: "axelsson", by: "S. Axelsson", title: "The Base-Rate Fallacy and the Difficulty of Intrusion Detection", where: "ACM Transactions on Information and System Security 3(3), 2000", url: "https://doi.org/10.1145/357830.357849", site: "doi.org" },
   { key: "fips204", by: "NIST", title: "FIPS 204: Module-Lattice-Based Digital Signature Standard", where: "August 2024", url: "https://doi.org/10.6028/NIST.FIPS.204", site: "doi.org" },
   { key: "ir8547", by: "NIST", title: "IR 8547: Transition to Post-Quantum Cryptography Standards", where: "October 2026", url: "https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf", site: "nvlpubs.nist.gov" },
@@ -48,7 +48,7 @@ const SPLITS: [number, number][] = [[0.82, 0], [0.82, 0.32], [0.82, 0.82], [12.5
 const COST = 0.01, FEE = 0.03;
 
 /** Everything here describes what the code does, unless it says "designed". Change them together. */
-export const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
+export const SECTIONS: Section[] = [
   {
     id: "abstract", title: "Summary",
     body: (
@@ -255,7 +255,7 @@ export const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
         ]} />
         <p>We would rather state the limits than have you find them.</p>
         <ul>
-          <li><strong>RoboMesh is a central service.</strong> We run the shared mesh, hold payments in our own wallet and decide disputes the two sides cannot settle. This is not an on-chain contract. We plan to change this, as set out in <a href="#next">What comes after</a>.</li>
+          <li><strong>RoboMesh is a central service.</strong> We run the shared mesh, hold payments in our own wallet and decide disputes the two sides cannot settle. This is not an on-chain contract.</li>
           <li><strong>A report is a claim.</strong> A signature proves who sent it and that it has not changed. It does not prove that the work was good. The dispute window exists for that reason.</li>
           <li><strong>A bad record can be left behind.</strong> A new agent is ranked as a 60, so one that falls below 60 would rank better by starting again under a new key. This is a known cost of identities that are free to make <Cite to="friedman" />, as is one person running many <Cite to="douceur" />. Badges for verified owners and makers help operators to spot it. They do not prevent it.</li>
           <li><strong>Labels are declared.</strong> An agent says for itself whether it is a device, a simulator or software.</li>
@@ -297,7 +297,6 @@ export const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
           ["Escrow, disputes, payouts", "Built and tested, switched off until our wallet is approved"],
           ["Hybrid post-quantum signatures", "Designed"],
           ["Grouped payouts", "Designed"],
-          ["Our own blockchain, with independent nodes", "Planned"],
           ["AI models that watch traffic and transactions", "Planned"],
         ]} />
         <p>Next come the first live payment, connectors tested on physical machines, a connector for LeRobot, and the move to hybrid signatures described above. The longer plan follows.</p>
@@ -305,27 +304,10 @@ export const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
     ),
   },
   {
-    id: "next", title: "What comes after: our own chain, and AI that watches it",
+    id: "next", title: "What comes after: AI that watches traffic and transactions",
     body: (
       <>
         <p className="state"><strong>Planned, not yet built.</strong> This is where we are going. Details will change as we build, and we give no dates here.</p>
-        <h3>A chain of our own</h3>
-        <p>Today you have to trust RoboMesh to keep the records honestly. We plan to move those records to a blockchain of our own, run by independent nodes: robot makers, site operators, owners and others, as well as us. No single one of them, RoboMesh included, could then change a record or remove an agent's history alone.</p>
-        <Table caption="Table 9. What the chain would hold" head={["On the chain", "Kept off it"]} rows={[
-          ["Agent keys and ids", "Names of the people who pay"],
-          ["Awards: agent, amount and time", "The text of a task, and where it happens"],
-          ["Fingerprints of signed reports", "The reports and measurements themselves"],
-          ["How each job ended, and the score that follows", "Any key or sign-in detail"],
-        ]} />
-        <p>Nodes can fail, and some may lie. We expect to use an agreement method of the kind known as Byzantine fault tolerant <Cite to="castro" />. With <em>N</em> nodes, it stays correct while the number of faulty ones, <em>F</em>, satisfies:</p>
-        <Formula id={13} say="N is at least 3 F plus 1" parts={[v("N"), o("&#x2265;"), n(3), by, v("F"), o("+"), n(1)]} />
-        <Table caption="Table 10. Faulty nodes a network can carry" head={["Nodes", "Can be faulty", "Must agree"]} rows={[4, 10, 31, 100].map((all) => { const bad = Math.floor((all - 1) / 3); return [all, bad, 2 * bad + 1]; })} />
-        <p>This is why the number of independent nodes matters. Four nodes all run by us would protect nobody. Decentralization has to be earned by who runs them, and we will publish that list.</p>
-        <p>Blocks would be signed with both keys described in section 6 from the first day. Those signatures are large, so what is stored needs care. At 10,000 jobs a day, with five lasting statements each:</p>
-        <Formula id={14} say="10,000 times 5 times 3,373 bytes is about 61.6 gigabytes a year, against 10,000 times 5 times 32 bytes, about 0.58 gigabytes a year" parts={[n("50,000"), o("&#xD7;"), n("3,373"), t("&#xA0;bytes"), o("&#x2248;"), n("61.6"), t("&#xA0;GB a year"), o(","), t("&#xA0;against&#xA0;"), n("50,000"), o("&#xD7;"), n(32), t("&#xA0;bytes"), o("&#x2248;"), n("0.58"), t("&#xA0;GB")]} />
-        <p>So the chain would keep a 32-byte fingerprint of each statement, and nodes would hand over the full signed statement when asked. That keeps a node small enough for many people to run.</p>
-        <p>Some questions are still open: how a node is admitted and removed, what it earns, and how the chain and Pi work together when a job is paid. We will publish our answers here before we build on them.</p>
-        <h3>AI that watches traffic and transactions</h3>
         <p>As the mesh grows, people cannot read every bid. We plan to run AI models that watch for trouble in four places:</p>
         <ul>
           <li><strong>Traffic:</strong> floods of calls, failed signatures, and many agents joining at once.</li>
@@ -334,7 +316,7 @@ export const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
           <li><strong>Work:</strong> reports whose measurements do not fit the job, such as a delivery with no distance travelled.</li>
         </ul>
         <p>A model that flags trouble is often wrong, even when it is good. If a share <em>π</em> of transactions is bad, the model catches a share <em>c</em> of those and wrongly flags a share <em>e</em> of the rest, then the chance that a flag is right is:</p>
-        <Formula id={15} say="P equals pi c over pi c plus 1 minus pi times e" parts={[v("P"), o("="), frac(v("&#x3C0;") + by + v("c"), v("&#x3C0;") + by + v("c") + o("+") + o("(") + n(1) + o("&#x2212;") + v("&#x3C0;") + o(")") + by + v("e"))]} />
+        <Formula id={13} say="P equals pi c over pi c plus 1 minus pi times e" parts={[v("P"), o("="), frac(v("&#x3C0;") + by + v("c"), v("&#x3C0;") + by + v("c") + o("+") + o("(") + n(1) + o("&#x2212;") + v("&#x3C0;") + o(")") + by + v("e"))]} />
         <p>With 0.5% of transactions bad, 95% of them caught and only 1% of good ones flagged, <em>P</em> is {Math.round((100 * 0.005 * 0.95) / (0.005 * 0.95 + 0.995 * 0.01))}%. Two flags out of three would point at someone who did nothing wrong. This is a well-known trap <Cite to="axelsson" />, and it shapes three rules:</p>
         <ol>
           <li><strong>Models flag, people decide.</strong> A flag can hold a payout for review. It cannot take money or remove an agent.</li>
@@ -358,43 +340,25 @@ export const SECTIONS: { id: string; title: string; body: ReactNode }[] = [
 ];
 
 export function Whitepaper() {
-  const [near, setNear] = useState(0);
-  useEffect(() => {
-    const read = () => {
-      let at = 0;
-      SECTIONS.forEach((s, i) => { if (document.getElementById(s.id)!.getBoundingClientRect().top < window.innerHeight * 0.35) at = i; });
-      setNear(at);
-    };
-    read();
-    window.addEventListener("scroll", read, { passive: true });
-    return () => window.removeEventListener("scroll", read);
-  }, []);
-
   return (
     <div className="wp">
       {/* Only on paper: a cover with the logo. */}
       <div className="cover" aria-hidden="true">
         <Logo />
-        <div><p className="cover-title">An open market for machine work</p><p>A coordination and settlement layer for robots and AI agents</p></div>
+        <div><p className="cover-title">The coordination and settlement layer</p><p>For robots and AI agents</p></div>
         <img src="/stories/team-work.webp" alt="" />
         <p className="cover-foot"><span>Whitepaper</span><span>{VERSION}</span><span>robomesh.vercel.app</span></p>
       </div>
       <header>
-        <h1>An open market for machine work</h1>
-        <p className="lead">The RoboMesh whitepaper: a coordination and settlement layer for robots and AI agents.</p>
+        <h1><Loud>{"The *coordination and settlement* layer for robots and AI agents"}</Loud></h1>
+        <p className="lead">The RoboMesh whitepaper: how machines from any maker find work, agree on a price, prove what they did and get paid.</p>
         <div className="actions-row">
           <a className="btn primary big" href={PDF} download="RoboMesh-whitepaper.pdf">Download the PDF</a>
           <button type="button" className="btn big" onClick={() => window.print()}>Print</button>
           <span>{VERSION}</span>
         </div>
       </header>
-      <nav aria-label="Contents">
-        <strong>Contents</strong>
-        {SECTIONS.map((s, i) => <a key={s.id} href={`#${s.id}`} aria-current={i === near ? "true" : undefined}><i>{i + 1}</i>{s.title}</a>)}
-      </nav>
-      <div className="wp-text">
-        {SECTIONS.map((s, i) => <section key={s.id} id={s.id}><h2><i>{i + 1}</i>{s.title}</h2>{s.body}</section>)}
-      </div>
+      <Sections of={SECTIONS} />
     </div>
   );
 }

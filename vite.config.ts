@@ -34,8 +34,7 @@ function earlyStart(): Plugin {
           link({ ...image, href: `/posters/${first.poster}-wide.webp`, media: `not all and ${first.tall}` });
         }
         const files = Object.values(bundle ?? {});
-        const font = files.find((f) => /archivo-latin-wdth-normal.*woff2$/.test(f.fileName));
-        if (font) link({ rel: "preload", as: "font", type: "font/woff2", crossorigin: true, href: `/${font.fileName}` });
+        for (const font of files.filter((f) => /poppins-latin-(200|400|700)-normal.*woff2$/.test(f.fileName))) link({ rel: "preload", as: "font", type: "font/woff2", crossorigin: true, href: `/${font.fileName}` });
         const start = first && files.find((f) => f.type === "chunk" && f.moduleIds.some((id) => id.endsWith(first.scene)));
         const seen = new Set<string>();
         const add = (name: string) => {
@@ -94,6 +93,7 @@ export default defineConfig({
         landing: here("./index.html"), app: here("./app/index.html"),
         about: here("./about/index.html"), news: here("./news/index.html"),
         technology: here("./technology/index.html"), whitepaper: here("./whitepaper/index.html"),
+        privacy: here("./privacy/index.html"), terms: here("./terms/index.html"),
       },
     },
   },

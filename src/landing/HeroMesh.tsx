@@ -5,7 +5,7 @@ import { Scene, type SceneLink } from "@/brand/Scene";
 const PLACES: Record<string, [number, number]> = {
   harbor: [50, 45], atlas: [20, 38], kite: [78, 72], forge: [27, 82], nimbus: [80, 30],
 };
-const AGENTS = seedAgents.map((a) => ({ ...a, x: PLACES[a.id][0], y: PLACES[a.id][1] }));
+const AGENTS = seedAgents.filter((a) => PLACES[a.id]).map((a) => ({ ...a, x: PLACES[a.id][0], y: PLACES[a.id][1] }));
 
 type Step = { name: string; text: string; tags: Record<string, string>; links: SceneLink[] };
 const bid = (to: string): SceneLink => ({ from: "harbor", to, kind: "bid" });
@@ -13,7 +13,7 @@ const bid = (to: string): SceneLink => ({ from: "harbor", to, kind: "bid" });
 const STEPS: Step[] = [
   {
     name: "Post",
-    text: "Harbor, a port crane, needs crate 14 taken to the gate. It offers up to 1.20 Pi.",
+    text: "Harbor, a driverless truck, needs crate 14 taken to the gate. It offers up to 1.20 Pi.",
     tags: { harbor: "Offers 1.20 Pi" },
     links: [bid("atlas"), bid("kite"), bid("nimbus"), bid("forge")],
   },

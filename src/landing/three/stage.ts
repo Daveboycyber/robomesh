@@ -4,17 +4,20 @@ import {
   ShadowMaterial, Vector2, Vector3, WebGLRenderer,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { createRobots, type Robot } from "./robots";
+import { createRobots } from "./fleet";
+import type { Robot } from "./robots";
 
 export const ORANGE = new Color(0xff5a1f);
-export const PAGE = new Color(0xf3f3f1);
+export const PAGE = new Color(0xf3eee1);
 const PAINT = new Color(0xf5561d);
 const SHELL = new Color(0xf4f4f4);
 
-/** Blend a part between white shell (0) and orange (1). */
+/** Blend a part between bare (0) and orange (1). Bare is a white shell, unless the material says otherwise. */
 export function paint(material: MeshStandardMaterial, amount: number) {
-  material.color.lerpColors(SHELL, PAINT, amount);
-  material.envMapIntensity = 1 - amount * 0.45;
+  const bare = material.userData.bare as { color: Color; metalness: number; envMapIntensity: number } | undefined;
+  material.color.lerpColors(bare?.color ?? SHELL, PAINT, amount);
+  if (bare) material.metalness = bare.metalness * (1 - amount);
+  material.envMapIntensity = (bare?.envMapIntensity ?? 1) * (1 - amount) + 0.55 * amount;
   // Tone mapping would wash the orange out to pink.
   const mapped = amount < 0.5;
   if (material.toneMapped !== mapped) { material.toneMapped = mapped; material.needsUpdate = true; }
@@ -83,7 +86,7 @@ function dots() {
  * A canvas with light, a floor and, unless told otherwise, the robots. `frame` runs every frame while the canvas is on screen.
  * Throws when WebGL is not available.
  */
-export function createStage(host: HTMLElement, frame: (stage: Stage, t: number, dt: number) => void, options = { robots: true }): Stage {
+export function createStage(host: HTMLElement, frame: (stage: Stage, t: number, dt: number) => void, options: { robots: boolean | (() => Robot[]) } = { robots: true }): Stage {
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const phone = window.matchMedia("(max-width: 820px)").matches;
   const canvas = document.createElement("canvas");
@@ -129,7 +132,7 @@ export function createStage(host: HTMLElement, frame: (stage: Stage, t: number, 
   const floor = dots();
   scene.add(floor.points);
 
-  const robots = options.robots ? createRobots() : [];
+  const robots = typeof options.robots === "function" ? options.robots() : options.robots ? createRobots() : [];
   for (const r of robots) scene.add(r.group);
 
   const size = { w: 1, h: 1 };

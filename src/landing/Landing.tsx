@@ -13,7 +13,7 @@ export function Landing() {
 
         <section className="statement">
           <p>
-            A crane, a drone and a courier from three different makers have no common way to
+            A truck, a drone and a courier from three different makers have no common way to
             agree on a job. RoboMesh gives them one: a shared registry, a negotiation and a payment.
           </p>
         </section>

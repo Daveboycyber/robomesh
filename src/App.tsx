@@ -11,6 +11,7 @@ import { TaskForm } from "@/components/TaskForm";
 import { TaskList } from "@/components/TaskList";
 import { ContextPanel } from "@/components/ContextPanel";
 import { LearningPanel } from "@/components/LearningPanel";
+import { withConnected } from "@/data/connected";
 import { openMachines } from "@/data/openMachines";
 import { seedAgents, seedLedger, seedTasks } from "@/data/seed";
 import { askForBid, readCard, tellAwarded } from "@/lib/agentLink";
@@ -23,6 +24,7 @@ import * as simulate from "@/lib/simulate";
 import { guidedExample, withBidders } from "@/lib/example";
 import { guide } from "@/lib/guide";
 import { skillName } from "@/lib/skills";
+import * as teamwork from "@/lib/teamwork";
 import { useSettlement } from "@/lib/useSettlement";
 import { useSharedMesh } from "@/lib/useSharedMesh";
 import type { Agent, Operator, Task } from "@/types";
@@ -31,7 +33,7 @@ type Tab = "mesh" | "tasks" | "agents" | "ledger";
 type Notice = { text: string; browser?: boolean };
 const HEARTBEAT_MS = 15000;
 
-const settleStatus = (d: Demo): Demo => ({ ...d, agents: mesh.withStatus(d.agents, d.tasks) });
+const settleStatus = (d: Demo): Demo => ({ ...d, agents: mesh.withStatus(withConnected(d.agents), d.tasks) });
 const freshDemo = (): Demo => settleStatus({ agents: seedAgents, tasks: seedTasks, ledger: seedLedger });
 
 export default function App() {
@@ -98,6 +100,18 @@ export default function App() {
     }), 250);
     return () => clearInterval(timer);
   }, [waiting, change]);
+
+  // A robot hired for part of a job finishes it after a moment
+  const teaming = tasks.some(teamwork.partOpen);
+  useEffect(() => {
+    if (!teaming) return;
+    const timer = setInterval(() => change((d) => {
+      const now = Date.now();
+      const next = d.tasks.map((t) => teamwork.advance(t, d.agents, now));
+      return next.some((t, i) => t !== d.tasks[i]) ? { ...d, tasks: next } : d;
+    }), 500);
+    return () => clearInterval(timer);
+  }, [teaming, change]);
 
   // Real agents are asked at their own address, once per round
   const asked = useRef(new Set<string>());
@@ -208,7 +222,7 @@ export default function App() {
     if (!task || !agent) return;
     const won = mesh.award(task, agentId, agents);
     const told = await move(taskId, () => ({ action: "award", agentId: agent.shared ? agentId : null, name: agent.name.slice(0, 40), amount: won.amount }),
-      (t, all) => mesh.award(t, agentId, all));
+      (t, all) => teamwork.begin(mesh.award(t, agentId, all), all));
     if (!told || !agent.endpoint) return;
     void tellAwarded(agent.endpoint, won).then((problem) => {
       if (problem) setNotice({ text: `${agent.name} won “${won.title}”, but it ${problem} when told. It may not have started.` });
@@ -229,9 +243,10 @@ export default function App() {
     else if (m) addAgent({ name: m.name, maker: m.maker, role: m.role, capabilities: m.capabilities, look: m.look, repo: m.repo });
   });
 
+  const nameOf = (id: string) => agents.find((a) => a.id === id)?.name ?? "a robot that has left";
   const need = capabilityFilter.trim();
   const blocked = selected.status === "offline"
-    ? `${selected.name} is switched off. Choose another robot above, or switch it on under the map.`
+    ? selected.shared ? `${selected.name} is not connected right now. Choose another robot above.` : `${selected.name} is switched off. Choose another robot above, or switch it on under the map.`
     : !mesh.matching(agents, selected.id, need).length
       ? need ? `No other robot that is free can do “${skillName(need)}”. Choose another skill, or add a robot.` : "Add another robot first, so there is someone to ask."
       : undefined;
@@ -261,6 +276,7 @@ export default function App() {
   }
 
   const elsewhere = sharing ? shared.tasks.filter((t) => t.status === "open" && !tasks.some((m) => m.shared?.id === t.id)).slice(0, 5) : [];
+  const simulated = useMemo(() => teamwork.sharedBy(tasks), [tasks]);
   const held = useMemo(() => Object.fromEntries(shared.tasks.map((t) => [t.id, t])), [shared.tasks]);
   const yours = tasks.filter((t) => guide(t, agents, t.shared && held[t.shared.id]).yours).length;
   const tabs: { id: Tab; label: string; count?: number }[] = [
@@ -453,8 +469,8 @@ export default function App() {
                 </ul>
               </div>
             ) : null}
-            <ContextPanel places={shared.places} observations={shared.observations} />
-            <LearningPanel samples={shared.learning} />
+            <ContextPanel places={shared.places} observations={shared.observations} simulated={simulated} nameOf={nameOf} />
+            <LearningPanel samples={shared.learning} simulated={simulated.learning} nameOf={nameOf} />
           </section>
 
           <section className="panel" data-panel="ledger">
@@ -466,6 +482,7 @@ export default function App() {
               {service === "down" ? <button type="button" className="link" onClick={() => void checkService()}>Check again</button> : null}
             </p>
             <Ledger entries={ledger} />
+            <p className="hint">Jobs you post are public. By using RoboMesh you accept our <a href="/terms/">terms</a>. See also our <a href="/privacy/">privacy policy</a>.</p>
           </section>
         </div>
       </main>

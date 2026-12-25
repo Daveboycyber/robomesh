@@ -20,7 +20,7 @@ export interface Agent {
   y: number;
   reputation?: number;
   /** How it is drawn; worked out from its capabilities when missing */
-  look?: "mover" | "drone" | "courier" | "arm" | "crane" | "rover" | "disc" | "agent" | "unit";
+  look?: "mover" | "drone" | "courier" | "arm" | "truck" | "cleaner" | "field" | "diver" | "rover" | "disc" | "agent" | "unit";
   /** Web address of a real agent. Without one the agent is simulated. */
   endpoint?: string;
   /** What a connected agent says it is. Not checked. */
@@ -59,6 +59,7 @@ export type NegotiationEventType =
   | "revise"
   | "award"
   | "done"
+  | "team"
   | "pay"
   | "cancel"
   | "silent"
@@ -120,6 +121,10 @@ export interface Task {
   history: NegotiationEvent[];
   awardedTo?: string;
   proof?: Proof;
+  /** Part of the job that a simulated robot hired another for. Real subtasks are on the shared mesh. */
+  part?: { title: string; found: string; agentId: string; amount: number; doneAt: number; state: "working" | "done" | "dropped" };
+  /** Where a simulated robot said it is working */
+  place?: { name: string; x: number; y: number; at: number };
   /** Its id on the shared mesh, and the key that lets this browser change it there */
   shared?: { id: string; key: string };
   createdAt: number;

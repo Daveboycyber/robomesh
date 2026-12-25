@@ -9,7 +9,10 @@ const NEEDS: { say: string; cap: string; id: RobotId }[] = [
   { say: "survey from the air", cap: "aerial", id: "nimbus" },
   { say: "move a pallet", cap: "pallet", id: "atlas" },
   { say: "assemble a part", cap: "assemble", id: "forge" },
-  { say: "lift a container", cap: "container", id: "harbor" },
+  { say: "haul a load by road", cap: "haul", id: "harbor" },
+  { say: "clean a floor", cap: "scrub", id: "sable" },
+  { say: "weed a field", cap: "weed", id: "juno" },
+  { say: "inspect a hull", cap: "hull-check", id: "reef" },
 ];
 
 export function Discover() {

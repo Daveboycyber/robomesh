@@ -1,3 +1,4 @@
+import { Loud } from "@/brand/Loud";
 import { useEffect, useRef, useState } from "react";
 
 const STEPS = [
@@ -71,7 +72,7 @@ function useFloor(step: number) {
         pen.stroke();
       }
       pen.fillStyle = held ? "#0a0a0a" : "#fff";
-      pen.font = `700 ${r * 0.52}px "Archivo Variable", Archivo, sans-serif`;
+      pen.font = `700 ${r * 0.52}px Poppins, sans-serif`;
       pen.textAlign = "center";
       pen.textBaseline = "middle";
       pen.fillText("0.82", coin, y + 1);
@@ -127,7 +128,7 @@ export function Settle() {
   return (
     <div className="settling" ref={section}>
       <div className="settle-head">
-        <h2>Settle exactly what was awarded</h2>
+        <h2><Loud>{"Settle *exactly* what was awarded"}</Loud></h2>
         <p>You authorize each payment in your own Pi wallet, inside Pi Browser. While wallet approval is pending, the app simulates this step and no Pi moves.</p>
       </div>
       <ol ref={cards} onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
