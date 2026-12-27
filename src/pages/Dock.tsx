@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { news, newsDate, newsPicture, newsText } from "@/data/news";
 import { seedAgents } from "@/data/seed";
 import { Logo } from "@/brand/Logo";
-import { GITHUB } from "./Footer";
+import { DOCS, GITHUB } from "./Footer";
 import { LayerCards } from "./LayerCards";
 
 const PAGE: Record<string, string> = { "/": "Home", "/technology/": "Technology", "/about/": "About", "/news/": "News", "/whitepaper/": "Whitepaper", "/privacy/": "Privacy", "/terms/": "Terms" };
@@ -20,6 +20,7 @@ const PLACES: [string, string, string, string?][] = [
   ["Technology", "Page", "/technology/", "core layers"],
   ["About", "Page", "/about/", "mission vision company"],
   ["News", "Page", "/news/", "stories updates"],
+  ["Docs", "Page", DOCS, "documentation quickstart api guide connect developers mcp ros2 px4"],
   ["Whitepaper", "Page", "/whitepaper/", "white paper pdf design limits trust"],
   ["Privacy policy", "Page", "/privacy/", "data personal information cookies gdpr rights delete legal"],
   ["Terms and conditions", "Page", "/terms/", "rules legal fee refund dispute liability agreement"],
@@ -79,7 +80,7 @@ function Preview({ of }: { of: Name }) {
     return (
       <div className="pv-about">
         <p>To let any machine hire any other machine, fairly and in the open, whoever built it.</p>
-        <div><a href="/whitepaper/">Whitepaper</a><a href={GITHUB}>Our code</a></div>
+        <div><a href={DOCS}>Docs</a><a href="/whitepaper/">Whitepaper</a><a href={GITHUB}>Our code</a></div>
       </div>
     );
   }
