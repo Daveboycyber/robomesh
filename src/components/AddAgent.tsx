@@ -2,6 +2,7 @@ import { FormEvent, useState } from "react";
 import { MachineIcon } from "@/brand/Machines";
 import { CHECKED, openMachines, repoUrl, type OpenMachine } from "@/data/openMachines";
 import { readAddress, readCard, type Card } from "@/lib/agentLink";
+import { DOCS } from "@/pages/Footer";
 import type { Agent } from "@/types";
 
 export type NewAgent = Card & Pick<Agent, "look" | "endpoint" | "repo">;
@@ -12,9 +13,9 @@ interface Props {
   onAdd: (agent: NewAgent) => void;
 }
 
-const README = "https://github.com/Daveboycyber/RoboMesh#connect-your-own-robot-or-agent";
+const README = `${DOCS}/connect/web-address`;
 
-const SHARED = "https://github.com/Daveboycyber/RoboMesh#join-the-shared-mesh";
+const SHARED = `${DOCS}/connect/shared-mesh`;
 
 export function AddAgent({ agents, onAdd }: Props) {
   const [way, setWay] = useState<Way | null>(null);

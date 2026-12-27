@@ -302,8 +302,8 @@ a.slot:is(:hover, :focus-visible) { background: var(--orange); color: #0a0a0a; }
 .slot svg:not(.gh, .mark) { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.2s; }
 .slot:hover svg:not(.gh, .mark) { transform: translateX(5px); }
 .go svg { position: absolute; right: 24px; top: 28px; width: 20px; height: 20px; }
-.pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; padding: 0 26px; }
-.pages a { padding: 28px 0; font-size: 17px; white-space: nowrap; font-weight: 600; }
+.pages { display: grid; grid-template-columns: repeat(3, auto); align-content: center; justify-content: space-between; gap: 0 16px; padding: 0 26px; }
+.pages a { padding: 14px 0; font-size: 17px; white-space: nowrap; font-weight: 600; }
 .pages a:hover { text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 3px; text-underline-offset: 7px; }
 .act { display: flex; align-items: center; justify-content: space-between; min-height: 84px; padding: 0 26px; font-size: 18px; font-weight: 600; }
 .act.main { background: #0a0a0a; color: #fff; }
@@ -464,5 +464,4 @@ p.slot { display: flex; align-items: center; padding: 18px 26px; color: var(--st
 @media (max-width: 640px) { .rail button { font-family: var(--font-loud); font-size: 13px; font-stretch: 78%; letter-spacing: 0.02em; } }
 @media (max-width: 380px) { .words .betapill { font-size: 13px; } .words.first .lead { margin-top: 12px; font-size: 15px; } .words.first h1 { font-size: 28px; } }
 /* Five links do not fit one line here. */
-@media (max-width: 1000px) { .pages { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; align-content: center; gap: 0 16px; } .pages a { padding: 14px 0; } }
 @media (min-width: 641px) and (max-width: 1000px) { .pages { grid-template-columns: auto auto; } }

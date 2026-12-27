@@ -3,6 +3,7 @@ import { seedAgents } from "@/data/seed";
 import { Logo } from "@/brand/Logo";
 
 export const GITHUB = "https://github.com/Daveboycyber/RoboMesh";
+export const DOCS = "https://robomesh-docs.vercel.app";
 
 const Arrow = () => <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3.5l6.5 6.5L7 16.5" /></svg>;
 
@@ -26,7 +27,7 @@ export function Footer() {
         <a className="slot w3 go" href="/technology/"><strong>Core technology</strong><span>Five layers under every job</span><Arrow /></a>
         <a className="slot w3 go end" href="/#machines"><strong>Open machines</strong><span>Robots you can build yourself</span><Arrow /></a>
 
-        <nav className="slot w4 pages" aria-label="Footer"><a href="/about/">About</a><a href="/news/">News</a><a href="/whitepaper/">Whitepaper</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav>
+        <nav className="slot w4 pages" aria-label="Footer"><a href="/about/">About</a><a href="/news/">News</a><a href={DOCS}>Docs</a><a href="/whitepaper/">Whitepaper</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav>
         <a className="slot w3 act" href={GITHUB}>Our code<Arrow /></a>
         <a className="slot w3 act main end" href="/app/">Open the mesh<Arrow /></a>
 
