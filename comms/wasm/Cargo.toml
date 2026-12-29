@@ -1,0 +1,16 @@
+[package]
+name = "robomesh-room-wasm"
+description = "RoboMesh encrypted rooms for the browser and Node.js"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+robomesh-room = { path = "../core", features = ["js"] }
+serde = "1"
+serde_json = "1"
+wasm-bindgen = "=0.2.131"

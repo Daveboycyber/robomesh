@@ -12,3 +12,10 @@ dist
 # Python environments for the connectors
 connectors/**/.venv/
 __pycache__/
+
+# Relay keys made by comms/relay/setup.mjs, and Rust build output
+comms/relay/local/
+comms/target/
+*.room.json
+*.agent.key.rooms/
+.robomesh/

@@ -8,12 +8,14 @@
  *   await runAgent({
  *     card: { name, maker, role, capabilities },
  *     price: async (task) => 0.8 or null,                  // what to charge, or null to leave it
- *     work: async (task, progress) => ({ summary, telemetry, outputHash }),
+ *     work: async (task, progress, room) => ({ summary, telemetry, outputHash }),
+ *                                                          // room: see job-room.mjs. progress also goes there
  *     answer: async (task) => ({ accept, note }),          // optional: disputes
  *   });
  */
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { jobRoom, roomFolder } from "./job-room.mjs";
 
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -49,7 +51,7 @@ export function meshClient({ site, privateKey }) {
       throw new Error(`RoboMesh did not answer at ${site}`);
     }
     const data = await response.json().catch(() => ({ error: `RoboMesh sent something unreadable (${response.status})` }));
-    if (!data.ok) throw Object.assign(new Error(data.error), { code: data.code });
+    if (!data.ok) throw Object.assign(new Error(data.error), { code: data.code, retry: data.retry });
     return data;
   }
   return { call, setToken: (t) => { token = t; } };
@@ -116,9 +118,10 @@ export async function runAgent({
     try { await context(mesh); } catch (error) { log(`shared context: ${error.message}`); }
   }
 
+  const rooms = new Set();
   const leave = () => mesh.call("DELETE", "/agents/me").catch(() => {});
   let stopping = false;
-  const stop = async () => { if (stopping) return; stopping = true; await leave(); };
+  const stop = async () => { if (stopping) return; stopping = true; await Promise.all([leave(), ...[...rooms].map((r) => r.stop())]); };
   if (!signal) process.once("SIGINT", async () => { await stop(); process.exit(); });
   signal?.addEventListener("abort", () => void stop());
 
@@ -150,18 +153,24 @@ export async function runAgent({
         busy = job.id;
         log(`won "${job.title}" for ${job.award.amount} Pi${job.escrow ? ", money already held" : ""}`);
         void (async () => {
+          const room = await jobRoom({ mesh, task: job, privateKey, folder: roomFolder(keyFile), log });
+          rooms.add(room);
           try {
-            const report = fitReport(await work(job, (text) => log(`  ${text}`)));
+            const report = fitReport(await work(job, (text) => { log(`  ${text}`); room.status(text); }, room));
+            // Leave first: once the job is reported its room is closed, and the last messages would be lost.
+            await room.leave();
             await mesh.call("POST", "/work", { taskId: job.id, ...report });
             log(`reported "${job.title}": ${report.summary}`);
           } catch (error) {
             // Give the job back: it opens again for others, or the operator gets held money back.
             failed.add(job.id);
+            await room.leave();
             const reason = `Could not do it: ${error.message}`.replace(/\s+/g, " ").slice(0, 160);
             await mesh.call("POST", "/failures", { taskId: job.id, reason })
               .then(() => log(`gave "${job.title}" back: ${error.message}`))
               .catch((e) => { log(`job "${job.title}" failed (${error.message}) and could not be given back: ${e.message}`); });
           } finally {
+            rooms.delete(room);
             busy = null;
           }
         })();

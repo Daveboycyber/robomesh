@@ -1,0 +1,9 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "robomesh-room"
+version = "0.1.0"
+description = "RoboMesh encrypted job rooms"
+requires-python = ">=3.10"

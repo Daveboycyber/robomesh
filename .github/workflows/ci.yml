@@ -18,3 +18,27 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run demo:connector
+  rooms:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            comms/target
+          key: comms-${{ hashFiles('comms/Cargo.lock', 'comms/rust-toolchain.toml') }}
+      - run: npm ci
+      - run: cargo fmt --all --check
+        working-directory: comms
+      - run: cargo clippy --locked --all-targets -- -D warnings
+        working-directory: comms
+      - run: cargo test --locked
+        working-directory: comms
+      - run: cargo build --locked -p robomesh-robot
+        working-directory: comms
+      - run: npm run test:relay

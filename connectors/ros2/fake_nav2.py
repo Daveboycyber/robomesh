@@ -10,13 +10,12 @@ Inside the robomesh-ros2-sim container (which has nav2_msgs):
 import math
 import time
 
-import rclpy
-from action_msgs.msg import GoalStatus  # noqa: F401  (kept for readers: 4 succeeded, 6 aborted)
-from nav2_msgs.action import NavigateToPose
-from nav_msgs.msg import Odometry
-from rclpy.action import ActionServer, GoalResponse
-from rclpy.executors import MultiThreadedExecutor
-from rclpy.node import Node
+import rclpy  # pyright: ignore[reportMissingImports]
+from nav2_msgs.action import NavigateToPose  # pyright: ignore[reportMissingImports]
+from nav_msgs.msg import Odometry  # pyright: ignore[reportMissingImports]
+from rclpy.action import ActionServer, GoalResponse  # pyright: ignore[reportMissingImports]
+from rclpy.executors import MultiThreadedExecutor  # pyright: ignore[reportMissingImports]
+from rclpy.node import Node  # pyright: ignore[reportMissingImports]
 
 SPEED = 0.5  # m/s
 SIZE = 20.0
@@ -44,11 +43,13 @@ class FakeNav2(Node):
         result = NavigateToPose.Result()
         if not (abs(target.x) <= SIZE / 2 and abs(target.y) <= SIZE / 2):
             self.get_logger().warn(f"no path to ({target.x}, {target.y})")
+            result.error_msg = "Goal is outside the map"
             goal_handle.abort()
             return result
         start = time.time()
         while True:
             if goal_handle.is_cancel_requested:
+                result.error_msg = "Goal was canceled"
                 goal_handle.canceled()
                 return result
             dx, dy = target.x - self.x, target.y - self.y
@@ -65,6 +66,7 @@ class FakeNav2(Node):
             feedback.navigation_time.sec = int(time.time() - start)
             goal_handle.publish_feedback(feedback)
             time.sleep(0.1)
+        result.error_msg = "Goal reached"
         goal_handle.succeed()
         return result
 

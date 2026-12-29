@@ -8,6 +8,7 @@ import { resolveSchema, verifySchema } from "../mesh/mesh.schemas.js";
 import { AGENT_ID } from "../mesh/identity.js";
 import { MeshService } from "../mesh/mesh.service.js";
 import { bearer, sha256 } from "../mesh/secrets.js";
+import { RoomsService } from "../rooms/rooms.service.js";
 import { PayoutsService } from "./payouts.service.js";
 
 const same = (given: string, secret: string) => timingSafeEqual(Buffer.from(sha256(given)), Buffer.from(sha256(secret)));
@@ -68,11 +69,16 @@ export class AdminController {
 @Controller("cron")
 @UseGuards(CronGuard)
 export class CronController {
-  constructor(@Inject(PayoutsService) private readonly payouts: PayoutsService, @Inject(MeshService) private readonly mesh: MeshService) {}
+  constructor(
+    @Inject(PayoutsService) private readonly payouts: PayoutsService,
+    @Inject(MeshService) private readonly mesh: MeshService,
+    @Inject(RoomsService) private readonly rooms: RoomsService,
+  ) {}
 
   @Get()
   async tick() {
     await this.mesh.sweep();
+    await this.rooms.sweep();
     return this.payouts.run();
   }
 }

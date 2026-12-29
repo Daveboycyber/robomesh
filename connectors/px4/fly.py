@@ -18,9 +18,13 @@ import os
 import sys
 import time
 
-from mavsdk.asyncio import ComponentType, Configuration, Mavsdk
-from mavsdk.asyncio.plugins.action import ActionAsync
-from mavsdk.asyncio.plugins.telemetry import TelemetryAsync
+from mavsdk.asyncio import (  # pyright: ignore[reportMissingImports]
+    ComponentType,
+    Configuration,
+    Mavsdk,
+)
+from mavsdk.asyncio.plugins.action import ActionAsync  # pyright: ignore[reportMissingImports]
+from mavsdk.asyncio.plugins.telemetry import TelemetryAsync  # pyright: ignore[reportMissingImports]
 
 URL = os.environ.get("MAVSDK_URL", "udpin://0.0.0.0:14540")
 EARTH_M = 6378137.0
@@ -76,6 +80,9 @@ async def fly(job):
             while True:
                 p = await telemetry.position()
                 log.append((round(time.time(), 2), round(p.latitude_deg, 7), round(p.longitude_deg, 7), round(p.relative_altitude_m, 2)))
+                # For the job's encrypted room. RoboMesh itself never sees it.
+                if len(log) % 10 == 1:
+                    say("at", lat=log[-1][1], lon=log[-1][2], alt=log[-1][3])
                 await asyncio.sleep(1)
 
         recorder = asyncio.create_task(record())

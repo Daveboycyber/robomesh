@@ -113,6 +113,14 @@ export class MeshService {
     };
   }
 
+  /** One task, with what only the server may see. */
+  task(id: string) { return this.store.get<SharedTask>(`task:${id}`); }
+
+  /** Agents working right now on a part of this task that its agent handed out. */
+  async helpersOf(parentId: string): Promise<string[]> {
+    return (await this.subtasksOf(parentId)).flatMap((t) => (t.status === "working" && t.award?.agentId ? [t.award.agentId] : []));
+  }
+
   async profile(agentId: string) { return this.store.get<Profile>(profileKey(agentId)); }
 
   private async profiles(ids: string[]) {

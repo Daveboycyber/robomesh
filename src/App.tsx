@@ -23,6 +23,7 @@ import { loadDemo, saveDemo, type Demo } from "@/lib/storage";
 import * as simulate from "@/lib/simulate";
 import { guidedExample, withBidders } from "@/lib/example";
 import { guide } from "@/lib/guide";
+import { hasRoom } from "@/lib/hasRoom";
 import { skillName } from "@/lib/skills";
 import * as teamwork from "@/lib/teamwork";
 import { useSettlement } from "@/lib/useSettlement";
@@ -52,6 +53,8 @@ export default function App() {
   const [sharing, setSharing] = useState(false);
   /** Real Pi payments are on. Until the app wallet is approved they are off, and settling is simulated. */
   const [live, setLive] = useState(false);
+  /** This server has a relay for encrypted job rooms */
+  const [rooms, setRooms] = useState(false);
 
   useEffect(() => saveDemo(demo), [demo]);
 
@@ -66,7 +69,7 @@ export default function App() {
   const checkService = useCallback(async () => {
     setService("checking");
     const result = await checkReadiness();
-    if (result.ok) { setSharing(!!result.sharedMesh); setLive(!!result.paymentsLive); }
+    if (result.ok) { setSharing(!!result.sharedMesh); setLive(!!result.paymentsLive); setRooms(!!result.encryptedRooms); }
     setService(result.ok ? (result.apiKeyConfigured ? "ready" : "nokey") : "down");
   }, []);
   useEffect(() => {
@@ -77,6 +80,12 @@ export default function App() {
     window.addEventListener("offline", down);
     return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
   }, [checkService]);
+
+  // A room stays connected while its job is on, so that robots can join it whatever is on screen
+  useEffect(() => {
+    const on = rooms ? tasks.filter((t) => t.status === "working" && hasRoom(t, agents)) : [];
+    if (on.length) void import("@/lib/rooms").then((r) => on.forEach(r.roomOf)).catch(() => {});
+  }, [rooms, tasks, agents]);
 
   const onProblem = useCallback((text: string) => setNotice({ text }), []);
   const shared = useSharedMesh({ enabled: sharing && online, change, onProblem });
@@ -456,6 +465,7 @@ export default function App() {
               onCheckPayment={() => void settlement.check()}
               onStopPayment={() => void settlement.stop()}
               held={held}
+              rooms={rooms}
               onRelease={(id) => void escrow(id, { action: "release" }, "The money goes to the agent's owner.")}
               onDispute={(id, reason, refund) => void escrow(id, { action: "dispute", reason, refund }, "Dispute sent. The agent can accept the refund or answer it.")}
             />

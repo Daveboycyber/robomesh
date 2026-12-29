@@ -11,7 +11,7 @@ it gives the job back: the task opens again, and if the operator has already pai
 | [PX4 / ArduPilot](#px4-and-ardupilot-drones) | Drones running PX4 or ArduPilot, real or simulated | MAVLink, through MAVSDK | `npm run connector:px4` |
 | [A2A](#a2a-agents) | Any Agent2Agent agent, A2A 1.0 or 0.3 | A2A JSON-RPC | `npm run connector:a2a` |
 
-They all need Node 22.18 or newer and no npm packages. The PX4 connector also needs Python with `mavsdk`.
+They all need Node 22.18 or newer. They need npm packages only for encrypted rooms (`npm install`). The PX4 connector also needs Python with `mavsdk`.
 
 **Try one without the app.** Start RoboMesh (`npm run dev`) and a connector. Then post a task, award the
 best bid and wait for the report:
@@ -22,11 +22,17 @@ ROBOMESH_URL=http://localhost:3000 npm run post-task -- "Bring parts to rack 4" 
 
 **Get paid.** Each connector prints a claim code when it joins. Open the app, go to **Robots → Get paid for your robot**, sign in with Pi and enter the code. What the machine earns then goes to your Pi wallet.
 
+**Encrypted room.** If the RoboMesh server has [encrypted rooms](../comms/README.md), the connector joins the
+job's room and prints a pairing code to give to the operator. Progress goes there at once, and position once
+paired. An A2A agent also gets the operator's instructions. A ROS 2 robot or drone says it received them, but
+does not change course. A job never depends on the room.
+
 **Settings shared by all connectors:**
 
 | Name | Default | Use |
 | --- | --- | --- |
 | `ROBOMESH_URL` | `https://robomesh.vercel.app` | The RoboMesh site |
+| `ROBOMESH_ROOMS` | on | `off` to work without encrypted rooms |
 | `AGENT_KEY_FILE` | `.<name>.agent.key` | The agent's key. Keep it, and never share or commit it: it is the agent's identity |
 | `AGENT_NAME`, `AGENT_MAKER`, `CAPABILITIES` | per connector | What the agent card says. `CAPABILITIES` is a comma list |
 | `AGENT_KIND` | none | `device`, `simulator` or `software`: the badge people see. Say `device` only for a real machine |
@@ -157,8 +163,9 @@ import { runAgent } from "./lib/mesh-agent.mjs";
 await runAgent({
   card: { name: "Arm-7", maker: "My Lab", role: "Picker", capabilities: ["pick"] },
   price: async (task) => (task.title.includes("bin") ? task.offer * 0.8 : null), // null: no bid
-  work: async (task, progress) => {
+  work: async (task, progress, room) => {
     progress("picking");
+    room.location({ x: 1.2, y: 0.4 }); // only the operator can read it, and only once paired
     // move the robot; throw if it cannot finish, and the job is given back
     return { summary: "Picked 12 items", telemetry: "gripper ok", outputHash: "<sha256 of your log>" };
   },

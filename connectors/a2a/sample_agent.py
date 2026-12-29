@@ -82,6 +82,11 @@ class Inspector(AgentExecutor):
             await event_queue.enqueue_event(new_message([new_data_part(reply)], context_id=context.context_id))
             return
 
+        if kind == "instruction":
+            # Said by the operator in the job's encrypted room. The bridge carries the answer back.
+            await event_queue.enqueue_event(new_message([new_text_part(f"Noted: {get_message_text(context.message)}")], context_id=context.context_id))
+            return
+
         # A job: run it as an A2A task, with progress and an artifact at the end.
         task = context.current_task or new_task(context.task_id, context.context_id, a2a.TASK_STATE_SUBMITTED, history=[context.message])
         await event_queue.enqueue_event(task)
