@@ -5,6 +5,8 @@ import type { Agent } from "@/types";
 import { modelFor } from "./RobotPic";
 
 interface Props {
+  /** Colour of the floor */
+  floor: string;
   agents: Agent[];
   links: SceneLink[];
   selectedId: string | null;
@@ -16,7 +18,7 @@ const LABEL = "Robots on the mesh. Choose one to see what it can do.";
 
 /** The mesh in 3D, with a real button over every robot. Without WebGL, the drawn map takes its place. */
 export function MeshMap(props: Props) {
-  const { agents, links, selectedId, onSelect, dimmed, tag } = props;
+  const { floor, agents, links, selectedId, onSelect, dimmed, tag } = props;
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<Map3D | null>(null);
   const spots = useRef(new Map<string, HTMLElement>());
@@ -42,6 +44,7 @@ export function MeshMap(props: Props) {
     return () => { gone = true; map.current?.dispose(); map.current = null; };
   }, []);
 
+  useEffect(() => { map.current?.tone(floor); });
   useEffect(() => {
     map.current?.update(
       agents.map((a) => ({ id: a.id, x: a.x, y: a.y, model: modelFor(a), busy: a.status === "working", dim: dimmed(a), off: a.status === "offline" })),

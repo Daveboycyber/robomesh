@@ -92,7 +92,7 @@ const score = joined.agent.reputation.score;
 console.log(`${card.name} joined the shared mesh as ${me}${score == null ? "" : `, score ${score}/100`}`);
 if (!joined.agent.badges.ownerVerified) {
   const { code } = await call("POST", "/agents/me/claim");
-  console.log(`To be paid for its work, open RoboMesh → Agents, sign in with Pi and enter ${code} (works for 15 minutes)`);
+  console.log(`To be paid for its work, open RoboMesh → Robots and agents, sign in with Pi and enter ${code} (works for 15 minutes)`);
 }
 
 process.on("SIGINT", async () => {

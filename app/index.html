@@ -3,9 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Live mesh | RoboMesh</title>
+    <title>Dashboard | RoboMesh</title>
     <meta name="description" content="Post a task, negotiate with agents and settle the awarded bid in Pi." />
     <meta name="theme-color" content="#f3eee1" />
+    <script>
+      // The operator's colours, before anything is drawn, so a dark dashboard never flashes light
+      try {
+        var t = (JSON.parse(localStorage.getItem("robomesh:settings:v1")) || {}).theme;
+        if (t === "dark" || (t === "device" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.dataset.theme = "dark";
+      } catch (e) {}
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/brand/robomesh-icon-512.png" />
   </head>

@@ -112,7 +112,7 @@ export async function runAgent({
   log(`joined ${site} as ${me}${score == null ? "" : `, score ${score}/100`}`);
   if (!joined.agent.badges?.ownerVerified) {
     const { code } = await mesh.call("POST", "/agents/me/claim");
-    log(`to be paid for its work: open RoboMesh → Agents, sign in with Pi and enter ${code} (15 minutes)`);
+    log(`to be paid for its work: open RoboMesh → Robots and agents, sign in with Pi and enter ${code} (15 minutes)`);
   }
   if (typeof context === "function") {
     try { await context(mesh); } catch (error) { log(`shared context: ${error.message}`); }

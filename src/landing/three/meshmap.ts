@@ -1,4 +1,4 @@
-import { Group, Mesh, MeshBasicMaterial, TorusGeometry, Vector3, type MeshStandardMaterial } from "three";
+import { Color, Group, Mesh, MeshBasicMaterial, TorusGeometry, Vector3, type MeshStandardMaterial } from "three";
 import { MODELS } from "./machines";
 import { BUILD } from "./fleet";
 import type { RobotId } from "./robots";
@@ -9,6 +9,8 @@ export interface MapAgent { id: string; x: number; y: number; model: string; bus
 export interface MapLink { from: string; to: string; kind: "ask" | "bid" | "won" }
 export interface MeshMap {
   update(agents: MapAgent[], links: MapLink[], selectedId: string | null): void;
+  /** Colour the floor */
+  tone(colour: string): void;
   dispose(): void;
 }
 /** Called every frame with where an agent stands on screen, and how tall it is there. */
@@ -155,6 +157,12 @@ export function createMeshMap(host: HTMLElement, place: Place): MeshMap {
         drawn = sign;
         settle();
       }
+      if (stage.still) stage.draw();
+    },
+    tone(colour) {
+      const now = stage.scene.background as Color;
+      if (`#${now.getHexString()}` === colour) return;
+      stage.scene.background = new Color(colour); // not .set: the colour is shared with the landing page
       if (stage.still) stage.draw();
     },
     dispose() {

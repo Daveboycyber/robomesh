@@ -2,12 +2,15 @@ import type { Agent, Task } from "@/types";
 import { repoUrl } from "@/data/openMachines";
 import { TRY } from "@/data/connected";
 import { skillName } from "@/lib/skills";
+import { FLOOR } from "@/lib/theme";
 import type { SceneLink } from "@/brand/Scene";
 import { Kind } from "./Badges";
 import { MeshMap } from "./MeshMap";
 import { RobotPic } from "./RobotPic";
+import { doing } from "./RobotTable";
 
 interface MeshViewProps {
+  theme: "light" | "dark";
   agents: Agent[];
   tasks: Task[];
   capabilityFilter: string;
@@ -18,9 +21,6 @@ interface MeshViewProps {
   /** Start a job that this agent needs help with */
   onPost: (id: string) => void;
 }
-
-const DOING: Record<Agent["status"], string> = { idle: "Free", negotiating: "Naming a price", working: "On a job", offline: "Switched off" };
-const doing = (a: Agent) => (a.shared && a.status === "offline" ? "Not connected" : DOING[a.status]);
 
 /** Links come from the tasks themselves: live bids, then the awarded agent. */
 function taskLinks(agents: Agent[], tasks: Task[]): SceneLink[] {
@@ -42,7 +42,7 @@ function taskLinks(agents: Agent[], tasks: Task[]): SceneLink[] {
   return [...links.values()];
 }
 
-export function MeshView({ agents, tasks, capabilityFilter, selectedId, onSelect, onPower, onRemove, onPost }: MeshViewProps) {
+export function MeshView({ theme, agents, tasks, capabilityFilter, selectedId, onSelect, onPower, onRemove, onPost }: MeshViewProps) {
   const selected = agents.find((a) => a.id === selectedId) ?? agents[0];
   const q = capabilityFilter.trim().toLowerCase();
   const matches = (a: Agent) => a.capabilities.some((c) => c.toLowerCase().includes(q));
@@ -53,6 +53,7 @@ export function MeshView({ agents, tasks, capabilityFilter, selectedId, onSelect
     <>
       <div className="map-wrap">
         <MeshMap
+          floor={FLOOR[theme]}
           agents={agents}
           links={taskLinks(agents, tasks)}
           selectedId={selectedId}
