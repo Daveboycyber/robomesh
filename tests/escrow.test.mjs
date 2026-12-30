@@ -437,3 +437,68 @@ test("a compute agent on the mesh is named as the compute recipient", async () =
   assert.equal(compute.label, "Pi-Node-1");
 });
 
+
+/** Pay with a lock made earlier, so the job can change while the payment is open. */
+async function payWith(id, lock) {
+  pi.payments.set(id, {
+    amount: lock.amount, memo: lock.memo, user_uid: "u-op", direction: "user_to_app", status: {},
+    metadata: { intentId: lock.intentId, issuedAt: lock.issuedAt, proof: lock.proof, taskId: lock.taskId },
+  });
+  await call("POST", "approve", { paymentId: id });
+  return call("POST", "complete", { paymentId: id, txid: `tx_${id}` });
+}
+const owedFor = async (id) => (await payouts()).filter((p) => p.taskId === id).map((p) => [p.kind, p.amount]).sort();
+
+test("a job changed while it is being paid for gets all of the payment back", async () => {
+  for (const [name, then] of [["re-priced", 3], ["reopened", null]]) {
+    const job = await operator({ offer: 3 });
+    await arm.signed("POST", "bids", { taskId: job.task.id, amount: 2, eta: "2 min" });
+    await job.act({ action: "award", agentId: arm.id, name: "Arm-1", amount: 2 });
+    const lock = await job.lock();
+    await job.act({ action: "reopen" });
+    if (then) {
+      await arm.signed("POST", "bids", { taskId: job.task.id, amount: then, eta: "2 min" });
+      await job.act({ action: "award", agentId: arm.id, name: "Arm-1", amount: then });
+    }
+    assert.equal((await payWith(name, lock)).ok, true);
+    await call("POST", "complete", { paymentId: name, txid: `tx_${name}` });
+    const task = await onMesh(job.task.id);
+    assert.equal(task.status, "refunded", name);
+    assert.equal(task.escrow.amount, 2, "what was paid, not the new price");
+    assert.equal(task.resolution.by, "changed");
+    assert.deepEqual(await owedFor(task.id), [["refund", 2]]);
+  }
+});
+
+test("hired help is paid out of what the hiring agent really gets, and only for signed work", async () => {
+  const helper = keyAgent();
+  helper.id = (await helper.join()).agent.id;
+  const job = await paidJobWithHelp(helper);
+  await job.act({ action: "dispute", reason: "Mostly not done", refund: 1.5 });
+  await arm.signed("POST", "disputes", { taskId: job.task.id, accept: true });
+
+  // 2 paid, 1.5 refunded, 3% of the remaining 0.5: 0.485 is all there is to share.
+  assert.deepEqual(await owedFor(job.task.id), [["owner", 0], ["refund", 1.5]].filter(([, amount]) => amount > 0));
+  assert.deepEqual(await owedFor(job.signedHelp), [["owner", 0.485]]);
+  assert.deepEqual(await owedFor(job.unsignedHelp), [], "the hirer's word that help is done releases nothing");
+});
+
+/** A paid job whose agent hires two helpers. One signs its report; for the other the hirer says it is done. */
+async function paidJobWithHelp(helper) {
+  const job = await operator();
+  await arm.signed("POST", "bids", { taskId: job.task.id, amount: 2, eta: "2 min" });
+  await job.act({ action: "award", agentId: arm.id, name: "Arm-1", amount: 2 });
+  assert.equal((await payWith(`help_${job.task.id}`, await job.lock())).ok, true);
+  const hire = async (offer) => {
+    const sub = await arm.signed("POST", "subtasks", { parentId: job.task.id, title: "Help out", offer });
+    await helper.signed("POST", "bids", { taskId: sub.task.id, amount: offer, eta: "1 min" });
+    const act = (body) => call("POST", `tasks/${sub.task.id}`, body, sub.taskKey);
+    await act({ action: "award", agentId: helper.id, name: "Helper", amount: offer });
+    return { id: sub.task.id, act };
+  };
+  const signed = await hire(0.8), unsigned = await hire(0.8);
+  await helper.signed("POST", "work", { taskId: signed.id, summary: "Helped" });
+  await unsigned.act({ action: "done", summary: "Looks done" });
+  await arm.signed("POST", "work", { taskId: job.task.id, summary: "All done" });
+  return { ...job, signedHelp: signed.id, unsignedHelp: unsigned.id };
+}

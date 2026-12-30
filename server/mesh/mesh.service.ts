@@ -479,15 +479,25 @@ export class MeshService {
   }
 
   /**
-   * Only called once Pi has confirmed the payment. The money is held: it goes to the agent's
-   * owner once the work is reported and the dispute window has passed.
+   * Only called once Pi has confirmed the payment. What is held is what was paid: it goes to the
+   * agent's owner once the work is reported and the dispute window has passed. If the job changed
+   * while the payment was open, so that it is no longer the job paid for, all of it is owed back.
    */
-  async funded(id: string, txid: string | null, uid: string) {
-    await this.store.update<SharedTask>(`task:${id}`, KEEP_MONEY, (t) => {
-      if (t.escrow || !t.award) return t;
-      const escrow = { amount: t.award.amount, txid, paidAt: Date.now(), uid };
-      return { ...t, escrow, txid, releaseAt: t.status === "verified" ? Date.now() + disputeWindowMs() : null, updated: Date.now() };
+  async funded(id: string, amount: number, txid: string | null, uid: string) {
+    let returned = false;
+    const task = await this.store.update<SharedTask>(`task:${id}`, KEEP_MONEY, (t) => {
+      returned = false;
+      if (t.escrow) return t;
+      const escrow = { amount, txid, paidAt: Date.now(), uid };
+      const held: SharedTask = { ...t, escrow, txid, updated: Date.now() };
+      if ((t.status === "working" || t.status === "verified") && t.award?.amount === amount) {
+        return { ...held, releaseAt: t.status === "verified" ? Date.now() + disputeWindowMs() : null };
+      }
+      returned = true;
+      return closed(held, amount, "changed");
     });
+    // Also when asked again, so a refund that could not be recorded the first time is not lost.
+    if (task && (returned || task.resolution?.by === "changed")) await this.afterClose(task);
   }
 
   /**
@@ -526,27 +536,34 @@ export class MeshService {
     if (!t.split || !t.escrow || (t.status !== "settled" && t.status !== "refunded")) return;
     const now = Date.now();
     const base = { taskId: t.id, paymentId: null, tx: null, txid: null, note: null, created: now, updated: now };
-    // Finished subtasks are paid out of the delegating agent's share. A refunded parent pays none.
-    const kids = t.status === "settled" ? (await this.subtasksOf(t.id)).filter((s) => s.status === "settled" || s.status === "verified") : [];
-    const delegated = kids.reduce((sum, s) => sum + (s.award?.amount ?? s.offer), 0);
-    const ownerAmount = kids.length ? Math.max(0, +(t.split.owner - delegated).toFixed(2)) : t.split.owner;
+    // Finished subtasks are paid out of the delegating agent's share, so together they never get
+    // more than that share. A refunded parent pays none. Like any job, a subtask needs its agent's
+    // signed report. One that was paid for separately has its own money and is left out.
+    const kids = t.status === "settled"
+      ? (await this.subtasksOf(t.id)).filter((s) => !s.escrow && s.award?.agentId && s.status === "verified" && proofVerified(s))
+      : [];
+    // Whole units of 0.0000001 Pi, rounded down, so rounding can never add up to more than is held.
+    const units = (n: number) => Math.round(n * 1e7);
+    const share = units(t.split.owner);
+    const agreed = kids.reduce((sum, s) => sum + units(s.award!.amount), 0);
+    const scale = agreed > share ? share / agreed : 1;
+    let delegated = 0;
+    for (const kid of kids) {
+      const paid = Math.floor(units(kid.award!.amount) * scale);
+      if (paid <= 0) continue;
+      delegated += paid;
+      const sub: Payout = {
+        ...base, id: `po_${kid.id}_owner`, kind: "owner", amount: paid / 1e7, agentId: kid.award!.agentId, uid: null,
+        memo: `RoboMesh subtask: ${kid.title}`.slice(0, 60), state: "queued", taskId: kid.id,
+      };
+      await this.store.addOnce("payout", sub.id, sub, KEEP_PROFILE);
+    }
     const owner: Payout = {
-      ...base, id: `po_${t.id}_owner`, kind: "owner", amount: ownerAmount, agentId: t.award?.agentId ?? null, uid: null,
+      ...base, id: `po_${t.id}_owner`, kind: "owner", amount: Math.max(0, share - delegated) / 1e7, agentId: t.award?.agentId ?? null, uid: null,
       memo: `RoboMesh payout: ${t.title}`.slice(0, 60),
       state: t.award?.agentId ? "queued" : "kept",
       ...(t.award?.agentId ? {} : { note: "The agent was not on the shared mesh, so it has no owner to pay." }),
     };
-    for (const kid of kids) {
-      const amt = +(kid.award?.amount ?? kid.offer).toFixed(2);
-      if (amt <= 0) continue;
-      const sub: Payout = {
-        ...base, id: `po_${kid.id}_owner`, kind: "owner", amount: amt, agentId: kid.award?.agentId ?? null, uid: null,
-        memo: `RoboMesh subtask: ${kid.title}`.slice(0, 60),
-        state: kid.award?.agentId ? "queued" : "kept",
-        taskId: kid.id,
-      };
-      await this.store.addOnce("payout", sub.id, sub, KEEP_PROFILE);
-    }
     const refund: Payout = {
       ...base, id: `po_${t.id}_refund`, kind: "refund", amount: t.split.refund, agentId: null, uid: t.escrow.uid,
       memo: `RoboMesh refund: ${t.title}`.slice(0, 60), state: "queued",

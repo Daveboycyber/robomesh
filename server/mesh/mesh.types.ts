@@ -31,8 +31,11 @@ export interface Dispute {
   /** The agent's side */
   answer: { text: string; at: number; signed?: Signed } | null;
 }
-/** unproven: the agent never sent a signed report, so the operator got everything back */
-export interface Resolution { refund: number; by: "agent" | "admin" | "operator" | "timeout" | "failed" | "unproven"; at: number }
+/**
+ * unproven: the agent never sent a signed report, so the operator got everything back.
+ * changed: the job was reopened, cancelled or re-priced while being paid for, so all of it went back.
+ */
+export interface Resolution { refund: number; by: "agent" | "admin" | "operator" | "timeout" | "failed" | "unproven" | "changed"; at: number }
 /** The last agent that won the job and could not do it. */
 export interface Failure { agentId: string; name: string; reason: string; at: number }
 export interface Split {

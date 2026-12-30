@@ -1,10 +1,20 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Res } from "@nestjs/common";
-import type { Response } from "express";
+import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res, UseGuards } from "@nestjs/common";
+import type { Request, Response } from "express";
 import { ApiError } from "../common/api-error.js";
 import { MeshService } from "../mesh/mesh.service.js";
+import { countCall, Rate, RateGuard } from "../mesh/rate.guard.js";
+import { Store } from "../store/store.js";
 
 const PROTOCOL_VERSION = "2024-11-05";
 const SERVER_INFO = { name: "robomesh-mcp", version: "0.1.0" };
+
+/** Tools that change the mesh share their limits with the matching HTTP routes: [name, calls, seconds]. */
+const LIMITS: Record<string, [string, number, number]> = {
+  broadcast_task: ["post", 20, 600],
+  award_bid: ["act", 60, 60],
+  verify_execution: ["act", 60, 60],
+  delegate_subtask: ["agent", 60, 60],
+};
 
 const TOOLS = [
   {
@@ -39,11 +49,11 @@ const TOOLS = [
     description: "Award an open task to a bidding agent. Needs the taskKey from broadcast_task.",
     inputSchema: {
       type: "object",
-      required: ["taskId", "agentId"],
+      required: ["taskId", "agentId", "taskKey"],
       properties: {
         taskId: { type: "string" },
         agentId: { type: "string" },
-        taskKey: { type: "string", description: "From broadcast_task. Optional if this process still holds it." },
+        taskKey: { type: "string", description: "From broadcast_task or delegate_subtask." },
       },
       additionalProperties: false,
     },
@@ -53,7 +63,7 @@ const TOOLS = [
     description: "Mark awarded work as reported, as the operator. Needs the taskKey from broadcast_task.",
     inputSchema: {
       type: "object",
-      required: ["taskId", "summary"],
+      required: ["taskId", "summary", "taskKey"],
       properties: {
         taskId: { type: "string" },
         summary: { type: "string" },
@@ -69,7 +79,7 @@ const TOOLS = [
   },
   {
     name: "delegate_subtask",
-    description: "An awarded agent posts a subtask under a parent task. Needs the agent's token.",
+    description: "An awarded agent posts a subtask under a parent task. Needs the agent's token, and if it joined with a key, a RoboMesh-Signature header over this request.",
     inputSchema: {
       type: "object",
       required: ["parentId", "title", "offer", "agentToken"],
@@ -107,10 +117,7 @@ function toolFailure(message: string) {
  */
 @Controller("mcp")
 export class McpController {
-  /** taskId -> taskKey, for award and verify in this process. */
-  private readonly keys = new Map<string, string>();
-
-  constructor(@Inject(MeshService) private readonly mesh: MeshService) {}
+  constructor(@Inject(MeshService) private readonly mesh: MeshService, @Inject(Store) private readonly store: Store) {}
 
   @Get()
   info() {
@@ -119,7 +126,9 @@ export class McpController {
 
   @Post()
   @HttpCode(200)
-  async handle(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+  @UseGuards(RateGuard)
+  @Rate("mcp", 120, 60)
+  async handle(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     if (!body || typeof body !== "object" || (body as { jsonrpc?: string }).jsonrpc !== "2.0") {
       res.status(400);
       return rpcError(null, -32600, "Invalid JSON-RPC 2.0 request.");
@@ -143,7 +152,9 @@ export class McpController {
         return rpcError(id, -32601, `Unknown tool: ${name ?? ""}`);
       }
       try {
-        return rpcResult(id, await this.callTool(name, args));
+        const limit = LIMITS[name];
+        if (limit) await countCall(this.store, req, ...limit);
+        return rpcResult(id, await this.callTool(name, args, req));
       } catch (error) {
         return rpcResult(id, toolFailure(error instanceof Error ? error.message : "Tool failed."));
       }
@@ -152,13 +163,13 @@ export class McpController {
     return rpcError(id, -32601, `Method not found: ${method}`);
   }
 
-  private async callTool(name: string, args: Record<string, unknown>) {
+  private async callTool(name: string, args: Record<string, unknown>, req: Request) {
     if (name === "discover_robots") return this.discover(args);
     if (name === "broadcast_task") return this.broadcast(args);
     if (name === "award_bid") return this.award(args);
     if (name === "verify_execution") return this.verify(args);
     if (name === "list_context") return this.context();
-    if (name === "delegate_subtask") return this.delegate(args);
+    if (name === "delegate_subtask") return this.delegate(args, req);
     throw new ApiError(`Unknown tool: ${name}`);
   }
 
@@ -182,14 +193,13 @@ export class McpController {
     const requester = String(args.requester ?? "MCP Dispatcher").trim().slice(0, 40) || "MCP Dispatcher";
     const needs = typeof args.capability === "string" ? args.capability.trim().slice(0, 40) : null;
     const posted = await this.mesh.post({ title, requester, offer: +amount.toFixed(2), needs: needs || null });
-    this.keys.set(posted.task.id, posted.taskKey);
     return toolSuccess({ task: posted.task, taskKey: posted.taskKey });
   }
 
-  private keyFor(taskId: string, given: unknown) {
-    const key = (typeof given === "string" && given) || this.keys.get(taskId);
-    if (!key) throw new ApiError("taskKey is required. It came back from broadcast_task.");
-    return key;
+  /** Only the caller's own copy of the key counts. It is never kept here. */
+  private keyFrom(given: unknown) {
+    if (typeof given !== "string" || !given) throw new ApiError("taskKey is required. It came back when the task was posted.");
+    return given;
   }
 
   private async award(args: Record<string, unknown>) {
@@ -204,7 +214,7 @@ export class McpController {
     if (task.status !== "open") throw new ApiError(`Task is ${task.status} and cannot be awarded.`, "conflict");
     const bid = task.bids.find((b) => b.agentId === agentId && b.round === task.round);
     if (!bid) throw new ApiError("That agent has no bid on the current round.", "conflict");
-    const result = await this.mesh.act(taskId, this.keyFor(taskId, args.taskKey), {
+    const result = await this.mesh.act(taskId, this.keyFrom(args.taskKey), {
       action: "award", agentId, name: agent.name, amount: bid.amount,
     });
     return toolSuccess({ task: result.task });
@@ -214,7 +224,7 @@ export class McpController {
     const taskId = String(args.taskId ?? "");
     const summary = String(args.summary ?? "").trim().slice(0, 160);
     if (!taskId || !summary) throw new ApiError("taskId and summary are required.");
-    const result = await this.mesh.act(taskId, this.keyFor(taskId, args.taskKey), { action: "done", summary });
+    const result = await this.mesh.act(taskId, this.keyFrom(args.taskKey), { action: "done", summary });
     return toolSuccess({ task: result.task });
   }
 
@@ -223,7 +233,7 @@ export class McpController {
     return toolSuccess({ places, observations, learning });
   }
 
-  private async delegate(args: Record<string, unknown>) {
+  private async delegate(args: Record<string, unknown>, req: Request) {
     const parentId = String(args.parentId ?? "");
     const title = String(args.title ?? "").trim();
     const offer = Number(args.offer);
@@ -231,9 +241,10 @@ export class McpController {
     if (!parentId || !title || !token) throw new ApiError("parentId, title, and agentToken are required.");
     if (!Number.isFinite(offer) || offer < 0.05) throw new ApiError("Offer must be at least 0.05 Pi.");
     const agent = await this.mesh.agentByToken(token);
+    // The same rule as the HTTP API: a token alone is no use for an agent that signs.
+    if (agent.publicKey) await this.mesh.assertSigned(req, agent.publicKey);
     const needs = typeof args.needs === "string" ? args.needs.trim().slice(0, 30) : null;
     const posted = await this.mesh.delegate(agent, { parentId, title, offer: +offer.toFixed(2), needs: needs || null });
-    this.keys.set(posted.task.id, posted.taskKey);
     return toolSuccess({ task: posted.task, taskKey: posted.taskKey });
   }
 }
