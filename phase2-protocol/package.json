@@ -1,0 +1,9 @@
+{
+  "name": "@robomesh/phase2-protocol",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/orchestrator.test.ts"
+  }
+}
