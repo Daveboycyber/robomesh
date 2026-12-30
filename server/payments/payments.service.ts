@@ -95,7 +95,7 @@ export class PaymentsService {
     const taskId = payment.metadata?.taskId;
     if (typeof taskId === "string" && this.store.ready && payment.user_uid) {
       // Held, not passed on yet: it goes to the agent's owner once the work is accepted.
-      await this.mesh.funded(taskId, txid ?? null, payment.user_uid).catch(() => this.log.warn("A paid task could not be marked as paid"));
+      await this.mesh.funded(taskId, payment.amount!, txid ?? null, payment.user_uid).catch(() => this.log.warn("A paid task could not be marked as paid"));
     }
     return { fulfilled: true, already, txid: txid ?? null };
   }

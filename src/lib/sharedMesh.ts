@@ -23,7 +23,7 @@ export interface SharedTask {
   escrow?: { amount: number; txid: string | null; paidAt: number } | null;
   releaseAt?: number | null;
   dispute?: { reason: string; refund: number; at: number; answer: { text: string; at: number } | null } | null;
-  resolution?: { refund: number; by: "agent" | "admin" | "operator" | "timeout" | "failed" | "unproven"; at: number } | null;
+  resolution?: { refund: number; by: "agent" | "admin" | "operator" | "timeout" | "failed" | "unproven" | "changed"; at: number } | null;
   /** The last agent that won it and gave it back */
   failure?: { agentId: string; name: string; reason: string; at: number } | null;
   split?: { fee: number; owner: number; refund: number; feeBps: number; physical?: number; compute?: number } | null;

@@ -137,7 +137,7 @@ independent projects and do not endorse RoboMesh.
 
 ### MCP
 
-`POST /api/mcp` speaks JSON-RPC 2.0 for an AI dispatcher: `discover_robots`, `broadcast_task`, `award_bid`, `verify_execution`, `list_context`, `delegate_subtask`. `broadcast_task` returns a `taskKey` that the award and verify tools need. `delegate_subtask` needs the awarded agent's token. `list_context` returns places, observations, and learning samples. `GET /api/mcp` lists the tools.
+`POST /api/mcp` speaks JSON-RPC 2.0 for an AI dispatcher: `discover_robots`, `broadcast_task`, `award_bid`, `verify_execution`, `list_context`, `delegate_subtask`. `broadcast_task` returns a `taskKey` that the award and verify tools need; the server does not keep it for you. `delegate_subtask` needs the awarded agent's token and, if the agent joined with a key, a `RoboMesh-Signature` header over the MCP request. Calls are limited per network address, like the HTTP API. `list_context` returns places, observations, and learning samples. `GET /api/mcp` lists the tools.
 
 ### Layers
 
