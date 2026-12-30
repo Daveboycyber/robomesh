@@ -1,11 +1,15 @@
-/** A real relay (NATS in Docker), a real API, and robots and operators to use them. */
-import { execFileSync, spawnSync } from "node:child_process";
+/**
+ * A real relay, a real API, and robots and operators to use them. The relay is NATS in Docker, or
+ * one that is already deployed: RELAY_ENV=its/relay.env RELAY_FLY_APP=its-name npm run test:relay
+ */
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { RoomLink } from "../../comms/client/link.mjs";
 import { loadRoom, robotRoom } from "../../comms/client/node.mjs";
 import { meshClient } from "../../connectors/lib/mesh-agent.mjs";
@@ -14,10 +18,11 @@ import { Store } from "../../server/store/store.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const docker = (...args) => execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-export const hasDocker = spawnSync("docker", ["info"], { stdio: "ignore" }).status === 0;
+/** Tests that stop the relay skip a deployed one: other rooms may be open on it. */
+export const deployed = Boolean(process.env.RELAY_ENV);
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 export async function until(what, check, ms = 8_000) {
-  const end = Date.now() + ms;
+  const end = Date.now() + ms * (deployed ? 5 : 1); // a deployed relay is far away
   for (;;) {
     const value = await check();
     if (value) return value;
@@ -27,15 +32,35 @@ export async function until(what, check, ms = 8_000) {
 }
 const freePort = () => new Promise((done) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => done(port)); }); });
 
-export async function world() {
-  const port = await freePort(), folder = mkdtempSync(join(tmpdir(), "robomesh-rooms-")), name = `robomesh-relay-test-${process.pid}-${port}`;
+const STATS = "http://127.0.0.1:8222/jsz?streams=1&accounts=1";
+async function dockerRelay(folder) {
+  const port = await freePort(), name = `robomesh-relay-test-${process.pid}-${port}`;
   execFileSync(process.execPath, ["comms/relay/setup.mjs", join(folder, "relay"), `ws://127.0.0.1:${port}`], { cwd: ROOT });
   docker("create", "--name", name, "-p", `127.0.0.1:${port}:9222`, "nats:2.12-alpine", "-c", "/nats.conf");
   docker("cp", join(folder, "relay/nats.conf"), `${name}:/nats.conf`);
   docker("start", name);
-  const env = Object.fromEntries(readFileSync(join(folder, "relay/relay.env"), "utf8").trim().split("\n").map((l) => l.split(/=(.*)/s).slice(0, 2)));
+  await until("the relay starts", () => spawnSync("docker", ["logs", name], { encoding: "utf8" }).stderr.includes("Server is ready"));
+  return {
+    envFile: join(folder, "relay/relay.env"),
+    stats: async () => docker("exec", name, "wget", "-qO-", STATS),
+    stop: () => docker("stop", "-t", "1", name), start: () => docker("start", name),
+    remove: () => docker("rm", "-f", "-v", name),
+  };
+}
+function deployedRelay() {
+  const app = process.env.RELAY_FLY_APP;
+  if (!app) throw new Error("Set RELAY_FLY_APP too: the tests look at which rooms the relay holds.");
+  const no = () => { throw new Error("The tests do not stop a deployed relay."); };
+  return {
+    envFile: process.env.RELAY_ENV, stop: no, start: no, remove: () => {},
+    stats: async () => (await promisify(execFile)("fly", ["ssh", "console", "-q", "-a", app, "-C", `wget -qO- ${STATS}`])).stdout,
+  };
+}
+
+export async function world() {
+  const folder = mkdtempSync(join(tmpdir(), "robomesh-rooms-")), relay = deployed ? deployedRelay() : await dockerRelay(folder);
+  const env = Object.fromEntries(readFileSync(relay.envFile, "utf8").trim().split("\n").map((l) => l.split(/=(.*)/s).slice(0, 2)));
   Object.assign(process.env, env, { MESH_SIGNING_KEY: randomBytes(32).toString("base64url") });
-  await until("the relay starts", () => docker("logs", name) !== null && spawnSync("docker", ["logs", name], { encoding: "utf8" }).stderr.includes("Server is ready"));
   const app = await createApp();
   app.get(Store).count = async () => 1; // everyone here shares one address and asks very often
   await app.listen(0, "127.0.0.1");
@@ -92,12 +117,12 @@ export async function world() {
   return {
     call, robot, job, join: join_, operator, site, folder, env,
     decide: (task, agentId, action) => call("POST", `/rooms/${task.id}/members`, { agentId, action }, task.key),
-    streams: () => JSON.parse(docker("exec", name, "wget", "-qO-", "http://127.0.0.1:8222/jsz?streams=1&accounts=1")).account_details?.flatMap((a) => a.stream_detail?.map((s) => s.name) ?? []) ?? [],
-    relay: { stop: () => docker("stop", "-t", "1", name), start: () => docker("start", name) },
+    streams: async () => JSON.parse(await relay.stats()).account_details?.flatMap((a) => a.stream_detail?.map((s) => s.name) ?? []) ?? [],
+    relay,
     async close() {
       await Promise.all(links.map((l) => l.stop()));
       await app.close();
-      docker("rm", "-f", "-v", name);
+      relay.remove();
       rmSync(folder, { recursive: true, force: true });
     },
   };

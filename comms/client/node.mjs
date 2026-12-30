@@ -1,9 +1,13 @@
 /** The encrypted room for Node.js connectors: the room's code from disk, and its state in a private file. */
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as wasm from "../pkg/room.js";
 import { RoomLink } from "./link.mjs";
+
+/** Node.js gives up on an address after 250 ms, which a far relay or a weak signal can exceed. Then no connection is made at all. */
+setDefaultAutoSelectFamilyAttemptTimeout(2500);
 
 const PKG = join(dirname(fileURLToPath(import.meta.url)), "../pkg/room_bg.wasm");
 let ready = false;

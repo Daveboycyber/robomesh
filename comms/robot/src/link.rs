@@ -336,17 +336,19 @@ impl Link {
         }
     }
 
-    /// Read everything new, then send everything queued, one at a time, seeing each in the stream.
+    /// Read everything new, then send everything queued, one at a time. When ours lands right after the
+    /// last one we read, there is nothing to read in between: one round trip for each message, not three.
     async fn pump(&mut self, client: &Client, stream: &str, all: &str) -> Result<()> {
-        let mut unseen = 0;
+        let (mut unseen, mut read) = (0, true);
         loop {
             let last = self.room()?.view().last_seq;
-            if let Some((seq, subject, data)) = fetch(
-                client,
-                stream,
-                json!({ "seq": last + 1, "next_by_subj": all }),
-            )
-            .await?
+            if read
+                && let Some((seq, subject, data)) = fetch(
+                    client,
+                    stream,
+                    json!({ "seq": last + 1, "next_by_subj": all }),
+                )
+                .await?
             {
                 unseen = 0;
                 let events = self.room()?.receive(seq, &subject, &data, now())?;
@@ -356,7 +358,13 @@ impl Link {
             let next = self.room()?.next(now())?;
             let events = self.room()?.take_events();
             self.take(events)?;
-            let Some(out) = next else { return Ok(()) };
+            let Some(out) = next else {
+                if read {
+                    return Ok(());
+                }
+                read = true; // others may have written meanwhile
+                continue;
+            };
             if unseen > 20 {
                 bail!("The relay took a message but does not show it.");
             }
@@ -366,14 +374,21 @@ impl Link {
             let mut headers = HeaderMap::new();
             headers.insert("Nats-Msg-Id", out.msg_id.as_str());
             let reply = client
-                .request_with_headers(out.subject, headers, out.data.into())
+                .request_with_headers(out.subject.clone(), headers, out.data.clone().into())
                 .await?;
             let ack: Value = serde_json::from_slice(&reply.payload)?;
             if let Some(problem) = ack["error"]["description"].as_str() {
                 bail!("The relay refused a message: {problem}");
             }
-            if ack["duplicate"] != true && ack["seq"].as_u64().unwrap_or(0) <= last {
+            let (seq, again) = (ack["seq"].as_u64().unwrap_or(0), ack["duplicate"] == true);
+            if !again && seq <= last {
                 self.room()?.relay_at(0); // the relay lost its disk and started again
+            }
+            read = again || seq != last + 1;
+            if !read {
+                unseen = 0;
+                let events = self.room()?.receive(seq, &out.subject, &out.data, now())?;
+                self.take(events)?;
             }
         }
     }
@@ -493,5 +508,20 @@ async fn fetch(
             String::from_utf8_lossy(&reply.payload).into_owned(),
         ))),
         _ => bail!("The relay sent something unreadable."),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::TcpListener;
+
+    /// A deployed relay is wss://. Two TLS libraries in the build once made that panic, while every
+    /// test used ws://. Here the other end hangs up: an error is right, a panic is not.
+    #[tokio::test]
+    async fn a_wss_relay_can_be_dialled() {
+        let relay = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("wss://{}", relay.local_addr().unwrap());
+        std::thread::spawn(move || drop(relay.accept()));
+        assert!(async_nats::connect(url).await.is_err());
     }
 }

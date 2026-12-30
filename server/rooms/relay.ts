@@ -1,7 +1,11 @@
+import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import { Injectable } from "@nestjs/common";
 import { encodeUser } from "@nats-io/jwt";
 import { jwtAuthenticator, nkeys, wsconnect } from "@nats-io/nats-core";
 import { ApiError } from "../common/api-error.js";
+
+/** Node.js gives up on an address after 250 ms, which a far relay or a weak signal can exceed. Then no connection is made at all. */
+setDefaultAutoSelectFamilyAttemptTimeout(2500);
 
 /** How long a relay pass lasts. Clients ask again before it ends, which is when a robot that was taken out loses it. */
 export const PASS_MS = 10 * 60_000;

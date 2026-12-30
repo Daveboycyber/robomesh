@@ -87,10 +87,17 @@ export class RoomLink {
   }
   bundle(ids, reviewerKey) { return this.room.bundle(JSON.stringify(ids), reviewerKey, Date.now()); }
 
-  /** Wait, up to `ms`, until everything queued is in the relay. */
-  async flushed(ms = 10_000) {
-    const end = Date.now() + ms;
-    while (Date.now() < end && this.status !== "closed" && this.room && this.view().queued) await sleep(50);
+  /** Wait until everything queued is in the relay. Gives up after `ms` in which nothing got through, or after `most`. */
+  async flushed(ms = 10_000, most = 60_000) {
+    const last = Date.now() + most;
+    let end = Date.now() + ms, left = Infinity;
+    while (Date.now() < Math.min(end, last) && this.status !== "closed" && this.room) {
+      const { queued } = this.view();
+      if (!queued) break;
+      if (queued < left) end = Date.now() + ms;
+      left = queued;
+      await sleep(50);
+    }
     return !this.room || !this.view().queued;
   }
   /** This member is done: send what is left, sign a receipt, delete the keys. */
@@ -289,11 +296,15 @@ export class RoomLink {
     return { seq: Number(reply.headers.get("Nats-Sequence")), subject: reply.headers.get("Nats-Subject"), data: decode.decode(reply.data) };
   }
 
-  /** Read everything new, then send everything queued, one at a time, seeing each in the stream. */
+  /**
+   * Read everything new, then send everything queued, one at a time. When the relay's answer shows
+   * that ours came right after the last one we read, there is nothing to read in between: that makes
+   * one round trip for each message, not three. Otherwise read on, and see ours in the stream.
+   */
   async pump({ nc, stream }, sending) {
-    let unseen = 0;
+    let unseen = 0, read = true;
     while (!this.stopped) {
-      const item = await this.fetch(nc, stream, { seq: this.view().lastSeq + 1, next_by_subj: `room.${this.roomId}.>` });
+      const item = read && await this.fetch(nc, stream, { seq: this.view().lastSeq + 1, next_by_subj: `room.${this.roomId}.>` });
       if (item) {
         unseen = 0;
         await this.take(JSON.parse(this.room.receive(item.seq, item.subject, item.data, Date.now())));
@@ -302,7 +313,7 @@ export class RoomLink {
       if (!sending) return;
       const next = this.room.next(Date.now());
       await this.take(JSON.parse(this.room.takeEvents()));
-      if (!next) return;
+      if (!next) { if (read) return; read = true; continue; } // others may have written meanwhile
       const out = JSON.parse(next);
       if (unseen > 0) await sleep(20 * unseen); // stored, but not readable yet
       if (unseen++ > 20) throw new Error("The relay took a message but does not show it.");
@@ -312,7 +323,13 @@ export class RoomLink {
       const ack = (await nc.request(out.subject, text.encode(out.data), { headers: h, timeout: REQUEST_MS })).json();
       if (ack.error) throw new Error(ack.error.description === "maximum bytes exceeded" ? "The room is full." : `The relay refused a message: ${ack.error.description}`);
       // Numbers that went backwards mean the relay lost its disk and started the stream again.
-      if (!ack.duplicate && ack.seq <= this.view().lastSeq) this.room.relayAt(0);
+      const { lastSeq } = this.view();
+      if (!ack.duplicate && ack.seq <= lastSeq) this.room.relayAt(0);
+      read = ack.duplicate || ack.seq !== lastSeq + 1;
+      if (!read) {
+        unseen = 0;
+        await this.take(JSON.parse(this.room.receive(ack.seq, out.subject, out.data, Date.now())));
+      }
     }
   }
 

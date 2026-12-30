@@ -210,8 +210,8 @@ amount with two decimals and `award.at`, one per line. Check it against the key 
 ### Encrypted job rooms
 
 A signed robot and its operator can talk in a room that RoboMesh cannot read: status, instructions and,
-once they have paired, location. It is off in production until a relay is deployed. Design, threats and
-use cases are in [`comms/README.md`](comms/README.md).
+once they have paired, location. The relay runs on Fly.io; rooms are off on a
+server without its settings. Design, threats, use cases and how to deploy it are in [`comms/README.md`](comms/README.md).
 
 ### Records and badges
 

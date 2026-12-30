@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runAgent } from "../../connectors/lib/mesh-agent.mjs";
-import { bodies, until, world } from "./harness.mjs";
+import { bodies, deployed, until, world } from "./harness.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const BUILT = ["release", "debug"].map((d) => join(ROOT, "comms/target", d, "robomesh-robot")).find(existsSync);
@@ -56,7 +56,7 @@ test("a Python robot: pairs by the code it prints, streams its location, answers
 
 test("a Node.js connector: works with a room, and just the same when the relay is down", async () => {
   const stop = new AbortController(), said = [];
-  let steps = 6;
+  let steps = deployed ? 40 : 6; // long enough for a far relay to open the room
   const running = runAgent({
     card: { name: "Turtle", maker: "ROS 2", role: "Mobile robot", capabilities: ["inspect"], kind: "simulator" },
     site: w.site, keyFile: join(w.folder, "turtle.agent.key"), everyMs: 200, signal: stop.signal, log: (t) => said.push(t),
@@ -71,11 +71,13 @@ test("a Node.js connector: works with a room, and just the same when the relay i
     const job = await hire("Go to the dock", "Turtle");
     const op = w.operator(job);
     const code = await until("it prints a code", () => said.map((t) => /RoboMesh: ([A-Z2-9-]{23})/.exec(t)?.[1]).find(Boolean));
+    await until("the operator sees it", () => op.view()?.members.some((m) => m.id === job.robot));
     op.pair(job.robot, code);
     await until("location", () => bodies(op).some((b) => "x" in b));
     await until("closed", () => op.status === "closed");
-    for (const step of ["step 0", "step 5"]) assert.ok(bodies(op).some((b) => b.text === step), step);
+    for (const step of ["step 0", `step ${steps - 1}`]) assert.ok(bodies(op).some((b) => b.text === step), step);
 
+    if (deployed) return; // it would stop a relay in use
     w.relay.stop();
     steps = 2;
     const dark = await hire("Go to the gate", "Turtle");

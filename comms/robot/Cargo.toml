@@ -8,7 +8,7 @@ publish.workspace = true
 
 [dependencies]
 anyhow = "1"
-async-nats = { version = "0.53", default-features = false, features = ["ring", "websockets", "nkeys", "server_2_10"] }
+async-nats = { version = "0.53", default-features = false, features = ["aws-lc-rs", "websockets", "nkeys", "server_2_10"] }
 base64 = "0.22"
 ed25519-dalek = { version = "3", features = ["pem", "pkcs8"] }
 futures-util = "0.3"

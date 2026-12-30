@@ -3,8 +3,9 @@
 An encrypted room for each job, for the operator and the robots on it. The robot can say how it is
 going, take instructions and share its location, and neither RoboMesh nor the relay can read any of it.
 
-**Status:** runs locally and in tests, with simulated robots. It is off in production until a relay is
-deployed. No outside reviewer has checked it, and it has not been tried on real hardware.
+**Status:** the relay is deployed on Fly.io, at `wss://robomesh-relay.fly.dev`, and works with simulated
+robots. Rooms stay off on the website until its server has the relay's settings. No outside reviewer has
+checked it, and it has not been tried on real hardware.
 
 **It is not a safety system.** A message can be late or never come. Emergency stop, motion limits and
 obstacle avoidance belong in the robot's own controller, and no message here can turn them off.
@@ -65,6 +66,36 @@ Post a job that needs `inspect`, choose Scout-1 and type in the code it prints. 
 
 `relay.env` says `ws://localhost:9222`. A deployed relay must be `wss://`: browsers refuse `ws://` from a
 secure page.
+
+## Deploy the relay
+
+It runs on [Fly.io](https://fly.io): one small machine in London with a 3 GB disk, about $2.65 a month.
+[`relay/fly.toml`](relay/fly.toml) has the settings. Any host that runs a container with a disk will do.
+
+```bash
+fly deploy -c comms/relay/fly.toml --ha=false                 # again, after changing fly.toml
+```
+
+The first time, or to change its keys:
+
+```bash
+node comms/relay/setup.mjs comms/relay/local/fly wss://robomesh-relay.fly.dev 2500MB
+fly apps create robomesh-relay                                # the first time only
+echo "NATS_CONF=$(base64 -w0 comms/relay/local/fly/nats.conf)" | fly secrets import --stage -a robomesh-relay
+fly deploy -c comms/relay/fly.toml --ha=false
+```
+
+Then put the three lines of `comms/relay/local/fly/relay.env` in the RoboMesh server's settings, with
+`MESH_SIGNING_KEY`, and deploy it. `/api/readiness` then says `"encryptedRooms": true`. Never commit
+`relay.env`: whoever has the signing seed can make passes for any room, though not read what is in it.
+
+- **Room for about 39 open rooms.** Each sets aside 64 MB. For more, use `fly volumes extend`, then run the
+  setup again with a larger size: new keys close every open room, so change just `max_file_store` in
+  `nats.conf` if rooms are open.
+- **One machine only.** A room lives on one disk. A restart takes about 10 seconds, and both sides carry on.
+- **New keys** close every open room. Do it at once if the seed leaks.
+- **Test it** with `RELAY_ENV=comms/relay/local/fly/relay.env RELAY_FLY_APP=robomesh-relay npm run test:relay`.
+  This leaves about a dozen rooms behind, which the relay deletes within two days.
 
 ## Threats
 
@@ -148,7 +179,7 @@ npm run build:room                    # after changing core/ or wasm/: pkg/ is k
 
 ## Not here yet
 
-- A deployed relay, and TLS in front of it. The host is not decided.
+- A second relay to take over if the first one is lost.
 - Real robots, and an outside security review.
 - Files, live video and voice. A camera message can carry a still or a link, up to 400 KB.
 - LoRa or other low-bandwidth radio: Wi-Fi and mobile data only.

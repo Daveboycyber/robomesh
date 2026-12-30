@@ -1,13 +1,13 @@
 /** What goes wrong in the field: no signal, no power, lost devices, a relay that is down or full of junk. */
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { bodies, joined, paired, until, wait, world } from "./harness.mjs";
+import { bodies, deployed, joined, paired, until, wait, world } from "./harness.mjs";
 
 let w;
 before(async () => { w = await world(); });
 after(() => w?.close());
 
-test("the relay goes down and comes back: nothing is lost, repeated or out of order", async () => {
+test("the relay goes down and comes back: nothing is lost, repeated or out of order", { skip: deployed && "it would stop a relay in use" }, async () => {
   const kite = await w.robot("Kite");
   const job = await w.job(kite);
   const robot = w.join(kite, job.id), op = w.operator(job);
