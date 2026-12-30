@@ -35,7 +35,7 @@ export function quote(task, point, { base = 0.3, perM = 0.005, range = 300 } = {
 }
 
 /** Run one flight. Resolves with the report; rejects with the reason it could not fly. */
-export function flyOnce(point, progress, { python = env.PYTHON ?? "python3", script = join(HERE, "fly.py"), hold = Number(env.HOLD_S) || 5 } = {}) {
+export function flyOnce(point, progress, { moved = () => {}, python = env.PYTHON ?? "python3", script = join(HERE, "fly.py"), hold = Number(env.HOLD_S) || 5 } = {}) {
   const job = { north: point.north ?? 0, east: point.east ?? 0, alt: point.alt ?? DEFAULT_ALT, hold };
   return new Promise((resolve, reject) => {
     const child = spawn(python, ["-I", script, JSON.stringify(job)], { stdio: ["ignore", "pipe", "pipe"], env });
@@ -44,6 +44,7 @@ export function flyOnce(point, progress, { python = env.PYTHON ?? "python3", scr
       let event;
       try { event = JSON.parse(line); } catch { return; }
       if (event.event === "progress") progress(event.text);
+      else if (event.event === "at") moved({ lat: event.lat, lon: event.lon, alt: event.alt });
       else if (event.event === "done") result = event;
       else if (event.event === "error") problem = event.message;
     });
@@ -72,11 +73,12 @@ export async function start() {
       const point = where(task.title, places);
       return point ? quote(task, point, rates) : null;
     },
-    async work(task, progress) {
+    async work(task, progress, room) {
+      room.onMessage(({ kind, body }) => { if (kind === "instruction") { progress(`asked: ${body.text}`); room.send("note", { text: "Received. This drone finishes the flight it is on; use its own controller to stop it." }); } });
       const point = where(task.title, places);
       if (!point) throw new Error("the title names no point to fly to");
       progress(`flying to ${point.name}`);
-      return flyOnce(point, progress);
+      return flyOnce(point, progress, { moved: room.location });
     },
   });
 }

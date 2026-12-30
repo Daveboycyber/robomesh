@@ -270,6 +270,27 @@
 .team li > div span { color: var(--steel); }
 .team .state { text-transform: none; background: var(--plate); }
 .team .state.working { background: var(--orange); }
+
+/* The encrypted room of a job */
+.room { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--edge); border-radius: 12px; }
+.room header, .room-members li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.room h4 { margin: 0; font-size: 16px; }
+.room header .state { margin-left: auto; }
+.room .state { text-transform: none; }
+.room .state.online, .room .state.paired { background: var(--ink); color: var(--bg); }
+.room-members { margin-top: 8px; }
+.room-members li { min-height: 44px; font-size: 15px; }
+.room-members .btn { margin-left: auto; }
+.room .pay .btn.primary { margin-top: 12px; }
+.room-log { display: grid; gap: 8px; max-height: 320px; margin-top: 14px; overflow-y: auto; overscroll-behavior: contain; }
+.room-log li { display: flex; gap: 10px; max-width: 88%; padding: 9px 13px; border-radius: 12px; background: var(--plate-2); font-size: 15px; overflow-wrap: anywhere; }
+.room-log li.mine { margin-left: auto; background: var(--ink); color: var(--bg); }
+.room-log small { display: block; color: var(--steel); font-size: 13px; }
+.room-log .mine small { color: inherit; opacity: 0.75; }
+.room-log input { width: 22px; height: 22px; accent-color: var(--orange); }
+.room-say { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0 10px; }
+.room-say .btn { min-height: 48px; }
+.room-say .hint { grid-column: 1 / -1; }
 .shared-box { margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--edge); }
 .shared-box h3 { font-size: 19px; }
 .shared-box .empty { padding: 12px 0 0; font-size: 15px; }

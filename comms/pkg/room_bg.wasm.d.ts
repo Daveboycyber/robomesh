@@ -1,0 +1,30 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_room_free: (a: number, b: number) => void;
+export const publicKey: (a: number, b: number) => [number, number, number, number];
+export const room_admit: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+export const room_bundle: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+export const room_close: (a: number, b: number, c: number, d: number) => void;
+export const room_keyPackage: (a: number) => [number, number];
+export const room_next: (a: number, b: number) => [number, number, number, number];
+export const room_open: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+export const room_pair: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+export const room_receipt: (a: number, b: number) => [number, number, number, number];
+export const room_receive: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+export const room_rejoin: (a: number, b: number, c: number, d: number) => [number, number];
+export const room_relayAt: (a: number, b: number) => void;
+export const room_remove: (a: number, b: number, c: number, d: number) => [number, number];
+export const room_restore: (a: number, b: number, c: number, d: number) => [number, number, number];
+export const room_save: (a: number) => [number, number, number, number];
+export const room_send: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+export const room_takeEvents: (a: number) => [number, number, number, number];
+export const room_view: (a: number) => [number, number, number, number];
+export const __wbindgen_exn_store: (a: number) => void;
+export const __externref_table_alloc: () => number;
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __externref_table_dealloc: (a: number) => void;
+export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+export const __wbindgen_start: () => void;

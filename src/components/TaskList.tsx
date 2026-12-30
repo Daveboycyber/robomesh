@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, lazy, Suspense, useState } from "react";
 import { isLive, isOpen, MAX_ROUNDS, parsePi } from "@/lib/mesh";
 import type { Payment } from "@/lib/useSettlement";
 import type { Agent, Task } from "@/types";
@@ -11,6 +11,9 @@ import { guide } from "@/lib/guide";
 import { partOpen } from "@/lib/teamwork";
 import { Team } from "./Team";
 import { RobotPic } from "./RobotPic";
+import { hasRoom } from "@/lib/hasRoom";
+
+const RoomPanel = lazy(() => import("./RoomPanel"));
 
 interface TaskListProps {
   /** Everything on the shared mesh, where real agents' subtasks are */
@@ -40,6 +43,8 @@ interface TaskListProps {
   onStopPayment: () => void;
   /** The shared mesh's view of each task, by its id there: held money and disputes */
   held: Record<string, SharedTask>;
+  /** Jobs with a real robot have an encrypted room */
+  rooms: boolean;
   onRelease: (taskId: string) => void;
   onDispute: (taskId: string, reason: string, refund: number) => void;
 }
@@ -70,6 +75,7 @@ export function TaskList({
   onCheckPayment,
   onStopPayment,
   held,
+  rooms,
   onRelease,
   onDispute,
 }: TaskListProps) {
@@ -260,6 +266,7 @@ export function TaskList({
             )}
 
             <Team task={t} subtasks={subs} agents={agents} />
+            {rooms && hasRoom(t, agents) ? <Suspense fallback={<p className="hint">Opening the encrypted room…</p>}><RoomPanel task={t} /></Suspense> : null}
             {t.status === "verified" && paying ? (
               <PaymentPanel payment={paying} onCheck={onCheckPayment} onStop={onStopPayment} />
             ) : null}

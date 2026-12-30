@@ -3,6 +3,7 @@ import { disputeWindowMs, feeBps, MeshService } from "../mesh/mesh.service.js";
 import { paymentsLive } from "../payments/payments.service.js";
 import { PayoutsService } from "../payouts/payouts.service.js";
 import { PiClient } from "../pi/pi.client.js";
+import { RoomsService } from "../rooms/rooms.service.js";
 import { Store } from "../store/store.js";
 
 @Controller("readiness")
@@ -12,6 +13,7 @@ export class ReadinessController {
     @Inject(Store) private readonly store: Store,
     @Inject(MeshService) private readonly mesh: MeshService,
     @Inject(PayoutsService) private readonly payouts: PayoutsService,
+    @Inject(RoomsService) private readonly rooms: RoomsService,
   ) {}
 
   /** Says what is set up. Never returns a key or a seed: only the wallet's public address. */
@@ -23,6 +25,7 @@ export class ReadinessController {
       sharedMesh: this.store.ready,
       signedAwards: this.mesh.key.publicKey() !== null,
       escrow: { disputeWindowSeconds: disputeWindowMs() / 1000, feeBps: feeBps() },
+      encryptedRooms: this.store.ready && this.rooms.ready,
       payouts: this.payouts.status(),
     };
   }

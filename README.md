@@ -36,6 +36,7 @@ inside Pi Browser, on the deployed site.
 | --- | --- |
 | `npm run dev` | Website and API together, reloading on change |
 | `npm test` | Mesh rules, and the API over real HTTP with Pi faked |
+| `npm run test:relay` | Encrypted rooms over a real relay. Needs Docker |
 | `npm run build` | Type check, then production build |
 
 ### Settings
@@ -51,6 +52,7 @@ Copy `.env.example` to `.env.local`, which git ignores. Never commit or share th
 | `VITE_PI_SANDBOX` | Optional | `true` builds the site for the Pi test network. Use a test network app and key with it |
 | `API_PORT` | Optional | Local API port, 3001 by default |
 | `MESH_SIGNING_KEY` | Recommended | 32-byte Ed25519 seed in base64url. Signs every award so agents can check it |
+| `RELAY_URL`, `RELAY_ACCOUNT`, `RELAY_SIGNING_SEED` | For encrypted rooms | The message relay, from `comms/relay/setup.mjs`. Rooms are off without them. See [`comms/`](comms/README.md) |
 | `ESCROW_WINDOW_SECONDS` | Optional | How long an operator can dispute reported work. One day by default |
 | `PLATFORM_FEE_BPS` | Optional | RoboMesh's fee on each payout, in hundredths of a percent. 300 (3%) by default |
 | `PAYOUTS_ENABLED` | For payouts | `true` sends what is owed. Off by default: payouts wait in the queue |
@@ -204,6 +206,12 @@ anyone can check later what the agent said. `examples/shared-agent.mjs` does all
 
 Each award carries `award.sig`: RoboMesh's signature over `robomesh/1 award`, the task id, the agent id, the
 amount with two decimals and `award.at`, one per line. Check it against the key from `GET /api/identity`.
+
+### Encrypted job rooms
+
+A signed robot and its operator can talk in a room that RoboMesh cannot read: status, instructions and,
+once they have paired, location. The relay runs on Fly.io; rooms are off on a
+server without its settings. Design, threats, use cases and how to deploy it are in [`comms/README.md`](comms/README.md).
 
 ### Records and badges
 

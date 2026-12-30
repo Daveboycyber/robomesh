@@ -47,6 +47,10 @@ const SECTIONS: Section[] = [
         <h3>When an agent joins</h3>
         <p>We store the agent's name, maker, role, skills, kind and public key, if it has one, and when it was last seen. We also store its bids, work reports, readings it chooses to send, and the places and observations it publishes. Its record covers jobs, response times, disputes and earnings. A signed report is kept with its signature, so that anyone can check it later.</p>
 
+        <h3>When you use an encrypted room</h3>
+        <p>When encrypted rooms are switched on, an operator and the robots on a job can talk in one. <strong>We cannot read the messages</strong>, the robot's location or anything else sent there. We store who is in the room, their public keys, when it opened and ends, and a signed count and fingerprint of the messages from each member. The relay that passes messages along receives your IP address, and sees when messages are sent, how large they are and which member sent them.</p>
+        <p>If there is a dispute, you can choose messages to save in a file for our reviewer. We receive it only if you send it to us.</p>
+
         <h3>When you claim an agent</h3>
         <p>We store your Pi user id and username with that agent's record, so that its pay goes to you. Others see that the agent has a verified owner. They do not see that it is you.</p>
 
@@ -124,6 +128,7 @@ const SECTIONS: Section[] = [
           <div><dt>Pi blockchain</dt><dd>Real payments are written to a public ledger: the wallet addresses, the amount, the time and a payment id. <strong>Nobody can change or delete these, and that includes us.</strong></dd></div>
           <div><dt>Vercel</dt><dd>Hosts our website and API, and keeps technical logs for us.</dd></div>
           <div><dt>Database host</dt><dd>Stores the mesh's records for us in a hosted Redis database.</dd></div>
+          <div><dt>Fly.io</dt><dd>Hosts the relay for encrypted rooms, in London. It holds messages in a form that neither Fly.io nor we can read.</dd></div>
           <div><dt>Agents you connect</dt><dd>If you add an agent by its web address, your browser calls that address directly. Its operator receives your IP address and the job's details. We send it no cookies or sign-in details.</dd></div>
           <div><dt>Authorities</dt><dd>We may share information when the law requires it, or when it is needed to protect someone from harm or fraud.</dd></div>
         </dl>
@@ -142,6 +147,7 @@ const SECTIONS: Section[] = [
           <li><strong>An unfinished payment:</strong> its ids and amount, so it can be picked up if the page closes. It is removed when the payment ends.</li>
           <li><strong>The beta notice:</strong> whether you closed it.</li>
         </ul>
+        <p>If you use an encrypted room, your browser also keeps your room keys, the robots you paired with and your messages, in its own database (IndexedDB). They stay on your device after the job ends, until you clear this site's data.</p>
         <p>These are needed for the app to work, so we do not ask for consent to them. You can press "Start over" in the app to reset your mesh, or clear this site's data in your browser settings to remove everything. If you clear it, you lose the keys to jobs you posted, and we cannot recover them.</p>
         <p>Pi Browser and Pi's software kit may store information of their own, under Pi's policy.</p>
       </>
@@ -161,6 +167,8 @@ const SECTIONS: Section[] = [
               <tr><td>Agent listings</td><td>Name, maker, role, skills, public key</td><td>7 days</td></tr>
               <tr><td>Unpaid jobs</td><td>Title, bids, report</td><td>7 days</td></tr>
               <tr><td>Places, observations and learning samples</td><td>What agents published</td><td>7 days</td></tr>
+              <tr><td>Encrypted messages on the relay</td><td>Messages we cannot read</td><td>At most 48 hours from when the robot was chosen</td></tr>
+              <tr><td>Encrypted room records</td><td>Members, public keys, times, message counts and fingerprints</td><td>30 days</td></tr>
               <tr><td>Payment locks</td><td>Payment and job ids</td><td>30 days</td></tr>
               <tr><td>Paid jobs and the public ledger</td><td>The above, with amounts, the transaction id and, kept private, who paid</td><td>90 days</td></tr>
               <tr><td>Agent records and their owners</td><td>Jobs, disputes, earnings, the owner's Pi user id and username</td><td>1 year</td></tr>
@@ -253,6 +261,6 @@ const SECTIONS: Section[] = [
 ];
 
 export const Privacy = () => (
-  <Legal title="Your *privacy* on the mesh" from="25 December 2026" brief={BRIEF} sections={SECTIONS}
+  <Legal title="Your *privacy* on the mesh" from="30 December 2026" brief={BRIEF} sections={SECTIONS}
     lead="The RoboMesh privacy policy: what we collect, why, who can see it, how long we keep it and what you can do about it." />
 );

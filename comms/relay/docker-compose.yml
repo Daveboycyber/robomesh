@@ -1,0 +1,12 @@
+# The relay on your own computer. First: node comms/relay/setup.mjs
+#   docker compose -f comms/relay/docker-compose.yml up -d
+# Nothing here is tied to a host. Anywhere that runs a container with a disk will do: give it
+# nats.conf and /data, and put TLS (wss://) in front of port 9222.
+services:
+  relay:
+    image: nats:2.12-alpine
+    command: ["-c", "/nats.conf"]
+    ports: ["127.0.0.1:9222:9222"]
+    volumes: ["./local/nats.conf:/nats.conf:ro", "data:/data"]
+volumes:
+  data:
