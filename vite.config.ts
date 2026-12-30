@@ -1,5 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { createServer, defineConfig, type HtmlTagDescriptor, type Plugin } from "vite";
+import { createServer, defineConfig, type Connect, type HtmlTagDescriptor, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
@@ -81,8 +81,19 @@ function drawnPages(): Plugin {
   };
 }
 
+/** Every screen of the dashboard has its own address, and all of them are one page. vercel.json does the same online. */
+function dashboardAddresses(): Plugin {
+  const serve = (server: { middlewares: Connect.Server }) => {
+    server.middlewares.use((req, _res, next) => {
+      if (req.url && /^\/app(?!\/index\.html)(\/|\?|$)/.test(req.url)) req.url = "/app/index.html";
+      next();
+    });
+  };
+  return { name: "dashboard-addresses", configureServer: serve, configurePreviewServer: serve };
+}
+
 export default defineConfig({
-  plugins: [react(), earlyStart(), drawnPages()],
+  plugins: [dashboardAddresses(), react(), earlyStart(), drawnPages()],
   resolve: {
     alias,
   },

@@ -141,14 +141,15 @@ const SECTIONS: Section[] = [
     id: "browser", title: "What your browser keeps",
     body: (
       <>
-        <p>We set no cookies. The site saves three small items in your browser's local storage, which stay on your device:</p>
+        <p>We set no cookies. The site saves four small items in your browser's local storage, which stay on your device:</p>
         <ul>
           <li><strong>Your mesh:</strong> the robots, jobs and history you see in the app, with the keys that let you manage jobs you posted.</li>
           <li><strong>An unfinished payment:</strong> its ids and amount, so it can be picked up if the page closes. It is removed when the payment ends.</li>
+          <li><strong>Your settings:</strong> spending limits, what a new job starts with, light or dark colours, and whether to notify you.</li>
           <li><strong>The beta notice:</strong> whether you closed it.</li>
         </ul>
         <p>If you use an encrypted room, your browser also keeps your room keys, the robots you paired with and your messages, in its own database (IndexedDB). They stay on your device after the job ends, until you clear this site's data.</p>
-        <p>These are needed for the app to work, so we do not ask for consent to them. You can press "Start over" in the app to reset your mesh, or clear this site's data in your browser settings to remove everything. If you clear it, you lose the keys to jobs you posted, and we cannot recover them.</p>
+        <p>These are needed for the app to work, so we do not ask for consent to them. You can press "Start over" in the app's settings to reset your mesh, or clear this site's data in your browser settings to remove everything. If you clear it, you lose the keys to jobs you posted, and we cannot recover them.</p>
         <p>Pi Browser and Pi's software kit may store information of their own, under Pi's policy.</p>
       </>
     ),

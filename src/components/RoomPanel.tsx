@@ -1,22 +1,13 @@
 import { FormEvent, useState, useSyncExternalStore } from "react";
+import { roomWords } from "@/lib/roomWords";
 import { roomOf, type OperatorRoom, type RoomState } from "@/lib/rooms";
-import type { RoomMember, RoomMessage } from "../../comms/client/link.mjs";
+import type { RoomMember } from "../../comms/client/link.mjs";
 import type { Task } from "@/types";
 
-const STATUS: Record<RoomState["status"], string> = {
+export const STATUS: Record<RoomState["status"], string> = {
   connecting: "Connecting", online: "Connected", waiting: "Waiting for the robot", offline: "No connection", closed: "Closed", elsewhere: "Open in another tab",
 };
 const time = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-
-/** Bodies are whatever the robot sent, so show the known shapes well and the rest as text. */
-function words({ kind, body }: RoomMessage): string {
-  let data: unknown;
-  try { data = JSON.parse(body); } catch { return body; }
-  if (!data || typeof data !== "object") return String(data);
-  const { text, ...rest } = data as Record<string, unknown>;
-  const facts = Object.entries(rest).map(([name, value]) => `${name} ${typeof value === "object" ? JSON.stringify(value) : value}`).join(", ");
-  return [typeof text === "string" ? text : "", kind === "location" && facts ? `At ${facts}` : facts].filter(Boolean).join(" · ");
-}
 
 /** The encrypted room of one job: who is in it, what was said, and whether the code was checked. */
 export default function RoomPanel({ task }: { task: Task }) {
@@ -91,13 +82,13 @@ export default function RoomPanel({ task }: { task: Task }) {
           {shown.map((m) => (
             <li key={m.id} className={names[m.from] === "You" ? "mine" : ""}>
               {picking ? (
-                <input type="checkbox" aria-label={`Show the reviewer: ${words(m)}`} checked={picking.has(m.id)} onChange={() => {
+                <input type="checkbox" aria-label={`Show the reviewer: ${roomWords(m)}`} checked={picking.has(m.id)} onChange={() => {
                   const next = new Set(picking);
                   if (!next.delete(m.id)) next.add(m.id);
                   setPicking(next);
                 }} />
               ) : null}
-              <p>{words(m)}<small>{names[m.from] ?? "A robot that left"}, {time(m.at)}</small></p>
+              <p>{roomWords(m)}<small>{names[m.from] ?? "A robot that left"}, {time(m.at)}</small></p>
             </li>
           ))}
         </ol>

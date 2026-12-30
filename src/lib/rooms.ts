@@ -46,6 +46,10 @@ const load = <T,>(key: string) => kept<T | undefined>("readonly", (s) => s.get(k
 const save = (key: string, value: unknown) => kept<void>("readwrite", (s) => s.put(value, key));
 const remove = (key: string) => kept<void>("readwrite", (s) => s.delete(key));
 
+/** Robots that may share private data in later jobs without a new code */
+export const pairedCount = async () => (await load<string[]>("paired"))?.length ?? 0;
+export const forgetPaired = () => remove("paired");
+
 /** Keeps the first of two tabs' keys, so both end up with the same one. */
 async function identity(): Promise<Uint8Array> {
   const fresh = crypto.getRandomValues(new Uint8Array(32));
