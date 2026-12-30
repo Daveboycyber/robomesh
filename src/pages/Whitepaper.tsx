@@ -217,7 +217,7 @@ export const SECTIONS: Section[] = [
         <Formula id={10} say="w plus f plus r equals A" parts={[w, o("+"), f, o("+"), r, o("="), A]} />
         <Table caption="Table 4. Worked examples, in Pi" head={["Held", "Refund", "Fee", "Owner", "Total"]}
           rows={SPLITS.map(([held, back]) => { const s = split(held, back); return [pi(held), pi(s.refund), pi(s.fee), pi(s.owner), pi(s.owner + s.fee + s.refund)]; })} />
-        <p>If the job had finished subtasks, their agreed prices are paid out of the owner's share.</p>
+        <p>If the job had finished subtasks with signed reports, their agreed prices are paid out of the owner's share. If the share is smaller than those prices, for example after a refund, it is divided among them in proportion.</p>
         <h3>Paying once</h3>
         <p>A payout can fail halfway, so each step is saved before the next begins. The signed transaction is stored before it is sent, and is valid for 180 seconds. If the reply is lost, the server looks the transaction up on the chain. It builds a new one only when the old one has expired without landing, or has failed there. An expired transaction can no longer be accepted by the chain, so two cannot both succeed.</p>
       </>
