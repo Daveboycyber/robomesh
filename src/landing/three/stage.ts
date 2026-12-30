@@ -153,7 +153,8 @@ export function createStage(host: HTMLElement, frame: (stage: Stage, t: number, 
   function loop(now: number) {
     raf = requestAnimationFrame(loop);
     if (level === 3 && now - last < 30) return;
-    const real = (now - last) / 1000, dt = Math.min(real, 0.1);
+    // A frame can carry a time from before `last` when the page is busy. Easing backwards blows everything up.
+    const real = Math.max(0, now - last) / 1000, dt = Math.min(real, 0.1);
     last = now;
     clock += dt;
     render(dt);
