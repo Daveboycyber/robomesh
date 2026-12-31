@@ -80,7 +80,7 @@ export default function App() {
   const [service, setService] = useState<"checking" | "ready" | "nokey" | "down">("checking");
 
   const [sharing, setSharing] = useState(false);
-  /** Real Pi payments are on. Until the app wallet is approved they are off, and settling is simulated. */
+  /** Real Pi payments are on. During the beta they are off, and settling is simulated. */
   const [live, setLive] = useState(false);
   /** This server has a relay for encrypted job rooms */
   const [rooms, setRooms] = useState(false);
@@ -557,7 +557,7 @@ export default function App() {
           <div className="body-pad">
             <p className="hint">
               {service === "down" ? "The payment service is not answering right now. "
-                : !live ? "Live Pi payments are off while wallet approval is pending. Settling is simulated and no Pi moves."
+                : !live ? "Live Pi payments are off during the beta. Settling is simulated and no Pi moves."
                 : "Settling pays the awarded bid from your Pi wallet to RoboMesh, inside Pi Browser."}
               {service === "down" ? <button type="button" className="link" onClick={() => void checkService()}>Check again</button> : null}
             </p>
@@ -657,7 +657,7 @@ export default function App() {
       <div className="top">
         <header className="app-bar">
           <a href="/" aria-label="RoboMesh home"><Logo /></a>
-            {!live && service !== "checking" ? <span className="practice" title="Real payments are off until the RoboMesh wallet is approved.">Practice mode<span>, no real Pi moves</span></span> : null}
+            {!live && service !== "checking" ? <span className="practice" title="Real payments are off during the beta.">Practice mode<span>, no real Pi moves</span></span> : null}
           <div className="app-actions">
             <BetaBar />
             {SANDBOX ? <span className="state">Pi test network</span> : null}
