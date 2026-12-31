@@ -129,7 +129,7 @@ export function Settle() {
     <div className="settling" ref={section}>
       <div className="settle-head">
         <h2><Loud>{"Settle *exactly* what was awarded"}</Loud></h2>
-        <p>You authorize each payment in your own Pi wallet, inside Pi Browser. While wallet approval is pending, the app simulates this step and no Pi moves.</p>
+        <p>You authorize each payment in your own Pi wallet, inside Pi Browser. During the beta, the app simulates this step and no Pi moves.</p>
       </div>
       <ol ref={cards} onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
         {STEPS.map(({ name, text, icon }, i) => (

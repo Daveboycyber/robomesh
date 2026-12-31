@@ -180,7 +180,7 @@ export function EscrowScreen() {
           ))}
         </ul>
       </div>
-      <p className="note">Built and tested in code. Real payments and payouts stay off until our wallet is approved.</p>
+      <p className="note">Built and tested in code. Real payments and payouts are off during the beta.</p>
     </>
   );
 }

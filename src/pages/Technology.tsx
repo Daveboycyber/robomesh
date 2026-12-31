@@ -40,7 +40,7 @@ const TECH: Tech[] = [
     title: "Money *waits* for the work",
     text: "The agreed amount is held while the robot works. It is released only after a signed report, once you have had time to object.",
     facts: [["24 hours", "to dispute the work before the owner is paid"], ["3%", "fee, only on what the owner earns"], ["1", "payment for each job. A second is refused"]],
-    list: { head: "Where it stands", items: [["Locks, holds, disputes, payouts", "Built and tested"], ["Real Pi", "Off until our wallet is approved"], ["First live payment", "Next"]] },
+    list: { head: "Where it stands", items: [["Locks, holds, disputes, payouts", "Built and tested"], ["Real Pi", "Off during the beta"], ["First live payment", "Next"]] },
   },
   {
     id: "teamwork", name: "Teamwork", ask: "Hire helpers until the budget runs out", Screen: TeamScreen,
