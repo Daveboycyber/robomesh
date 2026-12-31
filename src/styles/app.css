@@ -612,7 +612,7 @@ main.panel > * + :is(table, .body-pad, .job-stage) { margin-top: 14px; }
 .bell .pop-body { width: min(390px, calc(100vw - 24px)); padding: 6px; background: var(--page); }
 .bell .pop-body h2 { padding: 12px 12px 13px; font-weight: 500; }
 .todos { display: grid; gap: 6px; }
-.todos li { display: flex; gap: 13px; padding: 16px; border-radius: 14px; background: var(--plate); }
+.todos li { display: flex; gap: 13px; padding: 16px; border-radius: 20px; background: var(--plate); }
 .todos i { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 9px; background: var(--orange); color: #0a0a0a; }
 .todos i .icon { width: 17px; }
 .todos i.calm { background: var(--good); color: #fff; }
@@ -620,8 +620,10 @@ main.panel > * + :is(table, .body-pad, .job-stage) { margin-top: 14px; }
 .todos strong { font-size: 15px; font-weight: 600; }
 .todos .btn { min-height: 34px; margin-top: 10px; border-radius: 10px; font-size: 13px; }
 /* The account: one list */
-.account .pop-body { right: -8px; width: 300px; max-height: calc(100dvh - 76px); padding: 8px; }
-.who-is { padding: 11px 12px 12px; line-height: 1.35; }
+.account .pop-body { right: 0; width: 326px; max-height: calc(100dvh - 84px); padding: 8px; scrollbar-width: none; }
+:is(.bell, .account) .pop-body { border: 0; border-radius: 26px; }
+[data-theme="dark"] :is(.bell, .account) .pop-body { box-shadow: 0 0 0 1px var(--edge), 0 22px 60px rgb(0 0 0 / 0.5); }
+.who-is { padding: 13px 12px 12px; line-height: 1.35; }
 .who-is strong { font-size: 16px; }
 .menu-row { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 40px; padding: 0 12px; border: 0; border-radius: 11px; background: none; font-size: 15px; text-align: left; text-decoration: none; transition: background-color 0.15s; }
 .menu-row:is(a, button):hover:not(:disabled), .menu-row:focus-visible { background: var(--plate-2); }
@@ -631,13 +633,13 @@ main.panel > * + :is(table, .body-pad, .job-stage) { margin-top: 14px; }
 .menu-row[aria-expanded="true"] > .icon:last-child { transform: rotate(180deg); }
 .menu-row em { color: var(--steel); font-size: 14px; font-style: normal; }
 .menu-row.still { padding-right: 8px; }
-.pop-body hr { height: 1px; margin: 7px 4px; border: 0; background: var(--edge); }
+.pop-body hr { height: 1px; margin: 7px 0; border: 0; background: var(--edge); }
 .account .connections { overflow: hidden; padding: 0 12px 0 44px; }
 .account .connections div { padding: 4px 0; font-size: 14px; }
 .account .connections div:first-child { margin-top: 0; }
-.account .segments { grid-template-columns: repeat(3, 34px); }
-.account .segments::before { width: 34px; height: 30px; }
-.account .segments button { height: 30px; }
+.account .segments { grid-template-columns: repeat(3, 36px); padding: 2px; border-radius: 20px; }
+.account .segments::before { left: 2px; top: 2px; width: 36px; height: 32px; border-radius: 16px; }
+.account .segments button { height: 32px; border-radius: 16px; }
 .account .segments .icon { width: 17px; }
 .segments { position: relative; display: grid; grid-template-columns: repeat(3, 42px); padding: 3px; border-radius: 12px; background: var(--plate-2); }
 .segments::before { content: ""; position: absolute; left: 3px; top: 3px; width: 42px; height: 36px; border-radius: 9px; background: var(--plate); box-shadow: 0 1px 4px rgb(40 28 5 / 0.2); transform: translateX(calc(var(--at) * 100%)); transition: transform 0.35s var(--swift); }
