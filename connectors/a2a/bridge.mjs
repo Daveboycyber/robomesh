@@ -57,7 +57,7 @@ export function bridge(agent, { priceRatio = 0.85 } = {}) {
       return Number.isFinite(amount) ? amount : null;
     },
 
-    async work(task, progress, room) {
+    async work(task, progress, room, signal) {
       // What the operator says in the room goes to the agent, and its answer comes back.
       room?.onMessage(async ({ kind, body }) => {
         if (kind !== "instruction") return;
@@ -65,7 +65,7 @@ export function bridge(agent, { priceRatio = 0.85 } = {}) {
         room.send("note", { text: (answer.text || "Received.").slice(0, 1000) });
       });
       const first = await agent.send(task.title, { ...brief(task), amount: task.award.amount });
-      const done = await agent.finish(first, { onState: (t) => progress(`${card.name}: ${t.state}${t.text ? `, ${t.text}` : ""}`) });
+      const done = await agent.finish(first, { signal, onState: (t) => progress(`${card.name}: ${t.state}${t.text ? `, ${t.text}` : ""}`) });
       const made = done.kind === "task" ? done.artifacts : [];
       const said = [done.text, ...made.map((a) => a.text)].filter(Boolean).join(" ").trim();
       const data = made.flatMap((a) => a.data);

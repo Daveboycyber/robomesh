@@ -1,0 +1,18 @@
+# The worker on Fly.io. First time:
+#   fly apps create robomesh-worker
+#   fly secrets set -a robomesh-worker CRON_SECRET=...   (the same value as on Vercel)
+# Then, and after each change:
+#   cd worker && fly deploy --ha=false
+# One machine, always on. It has no address of its own: it only calls out.
+app = "robomesh-worker"
+primary_region = "lhr"
+
+[env]
+  ROBOMESH_URL = "https://robomesh.vercel.app"
+
+[[restart]]
+  policy = "always"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

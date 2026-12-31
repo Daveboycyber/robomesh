@@ -61,7 +61,20 @@ export const actionSchema = z.discriminatedUnion("action", [
   /** Accept the work now, without waiting for the dispute window to end. */
   z.object({ action: z.literal("release") }),
   z.object({ action: z.literal("dispute"), reason: line("Reason", 200), refund: refund.refine((n) => n >= 0.01, REFUND) }),
+  /** Automatic picking. The robot and price are repeated, so what is approved is what was on screen. */
+  z.object({ action: z.literal("approve"), agentId: id, amount: price }),
+  z.object({ action: z.literal("decline"), agentId: id }),
+  /** Choose by hand from here on */
+  z.object({ action: z.literal("manual") }),
+  /** The robot that went quiet has stopped, or is out of the way: another may be sent */
+  z.object({ action: z.literal("safe") }),
 ], { error: "That action is not known." });
+const MINUTES = "The time limit must be from 1 minute to 7 days.";
+/** Turn automatic picking on for an open job. The task key says it is theirs; Pi says who they are. */
+export const autoSchema = z.object({
+  key: z.string({ error: "The job key is missing." }).min(1).max(200),
+  maxMinutes: z.number({ error: MINUTES }).int(MINUTES).min(1, MINUTES).max(10080, MINUTES).nullish(),
+});
 
 export type AgentInput = z.infer<typeof agentSchema>;
 export type BidInput = z.infer<typeof bidSchema>;
@@ -71,6 +84,7 @@ export type SubtaskInput = z.infer<typeof subtaskSchema>;
 export type PlaceInput = z.infer<typeof placeSchema>;
 export type ObservationInput = z.infer<typeof observationSchema>;
 export type ActionInput = z.infer<typeof actionSchema>;
+export type AutoInput = z.infer<typeof autoSchema>;
 export type AnswerInput = z.infer<typeof answerSchema>;
 export type ClaimInput = z.infer<typeof claimSchema>;
 export type FailInput = z.infer<typeof failSchema>;

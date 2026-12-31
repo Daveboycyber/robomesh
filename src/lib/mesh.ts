@@ -198,6 +198,17 @@ export function award(task: Task, agentId: string, agents: Agent[]): Task {
   };
 }
 
+/** The operator approved the robot RoboMesh picked. Its bid may not have reached this browser yet. */
+export function approvePick(task: Task, { agentId, name, amount }: { agentId: string; name: string; amount: number }): Task {
+  if (!isOpen(task)) return task;
+  return {
+    ...task, status: "working", awardedTo: agentId, offer: task.offer ?? task.amount, amount,
+    waiting: undefined, waitUntil: undefined,
+    bids: task.bids.map((b) => ({ ...b, active: false })),
+    history: [...task.history, says("award", `RoboMesh picked ${name} at ${money(amount)}, and you approved it`, task.round)],
+  };
+}
+
 /** The operator confirms the work, when the agent has no way to report it itself. */
 export function confirmDone(task: Task, note: string, agents: Agent[]): Task {
   if (task.status !== "working") return task;

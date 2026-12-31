@@ -115,7 +115,7 @@ export async function world() {
     return link;
   }
   return {
-    call, robot, job, join: join_, operator, site, folder, env,
+    app, call, robot, job, join: join_, operator, site, folder, env,
     decide: (task, agentId, action) => call("POST", `/rooms/${task.id}/members`, { agentId, action }, task.key),
     streams: async () => JSON.parse(await relay.stats()).account_details?.flatMap((a) => a.stream_detail?.map((s) => s.name) ?? []) ?? [],
     relay,

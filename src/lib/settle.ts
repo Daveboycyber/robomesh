@@ -45,8 +45,11 @@ export async function withRetry<T extends { ok: true }>(call: () => Promise<T | 
   return result;
 }
 
+/** Whether RoboMesh can pick robots, within which dollar limits, and at what Pi price. */
+export interface AutoPick { ready: boolean; limits: { maxPerTaskUsd: number; maxPerHourUsd: number; maxPerRobotDayUsd: number }; price: { usd: number; at: number; from: string[] } | null }
+
 export const checkReadiness = () =>
-  request<{ ok: true; apiKeyConfigured: boolean; sharedMesh?: boolean; encryptedRooms?: boolean; paymentsLive?: boolean }>("/api/readiness", undefined, 8000);
+  request<{ ok: true; apiKeyConfigured: boolean; sharedMesh?: boolean; encryptedRooms?: boolean; paymentsLive?: boolean; autoPick?: AutoPick }>("/api/readiness", undefined, 8000);
 
 export const lockSettlement = (input: { title: string; amount: number; awardedAgent: string; task?: { id: string; key: string } }, accessToken: string) =>
   request<SettlementLock>("/api/settlement", input, 15000, accessToken);

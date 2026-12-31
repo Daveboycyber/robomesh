@@ -2,20 +2,21 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { BetaBar } from "@/brand/BetaBar";
 import { Logo } from "@/brand/Logo";
 import { AddAgent, type NewAgent } from "@/components/AddAgent";
-import { Activity } from "@/components/Activity";
 import { ActivityPage } from "@/components/ActivityPage";
 import { ClaimAgent } from "@/components/ClaimAgent";
 import { Ledger } from "@/components/Ledger";
-import { MeshView } from "@/components/MeshView";
+import { Home } from "@/components/Home";
+import { JobStage, LiveMap, type Quick } from "@/components/LiveMap";
 import { OpenInPi, PaymentPanel } from "@/components/PaymentPanel";
 import { TaskForm } from "@/components/TaskForm";
 import { Icon } from "@/components/Icon";
 import { JobDetail } from "@/components/JobDetail";
 import { JobTable } from "@/components/JobTable";
 import { RobotFacts, RobotTable } from "@/components/RobotTable";
-import { QuickFind } from "@/components/QuickFind";
+import { Command } from "@/components/Command";
 import { SettingsPage } from "@/components/SettingsPage";
-import { PhoneTabs, Sidebar } from "@/components/Sidebar";
+import { PhoneTabs, Sidebar, type Inside } from "@/components/Sidebar";
+import { Account, Bell, type Todo } from "@/components/TopMenus";
 import { Head } from "@/components/Table";
 import { Usage } from "@/components/Usage";
 import { ContextPanel } from "@/components/ContextPanel";
@@ -26,15 +27,15 @@ import { seedAgents, seedLedger, seedTasks } from "@/data/seed";
 import { askForBid, readCard, tellAwarded } from "@/lib/agentLink";
 import * as mesh from "@/lib/mesh";
 import { SANDBOX } from "@/lib/pi";
-import { checkReadiness } from "@/lib/settle";
+import { checkReadiness, type AutoPick } from "@/lib/settle";
 import { loadSettings, overLimit, saveSettings, type Settings } from "@/lib/settings";
 import { changeColours, useTheme } from "@/lib/theme";
-import type { Action } from "@/lib/sharedMesh";
+import { startAuto, type Action } from "@/lib/sharedMesh";
 import { loadDemo, saveDemo, type Demo } from "@/lib/storage";
 import * as simulate from "@/lib/simulate";
 import { guidedExample, withBidders } from "@/lib/example";
 import { hasRoom } from "@/lib/hasRoom";
-import { doingNow, lastSaid, happenings, jobRow, roomNeeds, type Said } from "@/lib/jobs";
+import { doingNow, lastSaid, happenings, jobRow, roomNeeds, type JobRow, type Said } from "@/lib/jobs";
 import { goTo, link, useRoute } from "@/lib/route";
 import { skillName } from "@/lib/skills";
 import * as teamwork from "@/lib/teamwork";
@@ -57,7 +58,9 @@ export default function App() {
   const [route, go] = useRoute();
   /** The menu, on a phone */
   const [menu, setMenu] = useState(false);
-  const [finding, setFinding] = useState(false);
+  /** Came here to add a robot, so that part is open already */
+  const [adding, setAdding] = useState(false);
+  useEffect(() => { if (route.view !== "robots") setAdding(false); }, [route.view]);
   const [settings, setSettings] = useState(loadSettings);
   useEffect(() => saveSettings(settings), [settings]);
   const theme = useTheme(settings.theme);
@@ -65,7 +68,6 @@ export default function App() {
   const [capabilityFilter, setCapabilityFilter] = useState("");
   const [operator, setOperator] = useState<Operator | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
-  useEffect(() => { if (route.view === "map" && route.id) setSelectedId(route.id); }, [route]);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [service, setService] = useState<"checking" | "ready" | "nokey" | "down">("checking");
@@ -75,6 +77,8 @@ export default function App() {
   const [live, setLive] = useState(false);
   /** This server has a relay for encrypted job rooms */
   const [rooms, setRooms] = useState(false);
+  /** RoboMesh can pick robots, within its own limits */
+  const [autoPick, setAutoPick] = useState<AutoPick | null>(null);
 
   useEffect(() => saveDemo(demo), [demo]);
 
@@ -89,7 +93,7 @@ export default function App() {
   const checkService = useCallback(async () => {
     setService("checking");
     const result = await checkReadiness();
-    if (result.ok) { setSharing(!!result.sharedMesh); setLive(!!result.paymentsLive); setRooms(!!result.encryptedRooms); }
+    if (result.ok) { setSharing(!!result.sharedMesh); setLive(!!result.paymentsLive); setRooms(!!result.encryptedRooms); setAutoPick(result.autoPick ?? null); }
     setService(result.ok ? (result.apiKeyConfigured ? "ready" : "nokey") : "down");
   }, []);
   useEffect(() => {
@@ -278,6 +282,28 @@ export default function App() {
     });
   }
 
+  /** RoboMesh picks a robot for this job: turn it on, and answer it. */
+  async function auto(taskId: string, step: "start" | "approve" | "decline" | "manual" | "safe") {
+    const task = tasks.find((t) => t.id === taskId);
+    if (!task?.shared) return;
+    if (step === "start") return operator ? startPicking(task.shared) : signIn();
+    const pick = held[task.shared.id]?.auto?.pick;
+    if (step === "approve" && pick) {
+      const over = overLimit(settings, pick.amount, tasks);
+      if (over) return setNotice({ text: over });
+      return void (await move(taskId, () => ({ action: "approve", agentId: pick.agentId, amount: pick.amount }), (t) => mesh.approvePick(t, pick)));
+    }
+    // The job itself changes here once the shared mesh says so.
+    if (step === "decline" && pick) await shared.act(task, { action: "decline", agentId: pick.agentId });
+    if (step === "manual" || step === "safe") await shared.act(task, { action: step });
+  }
+  async function startPicking(at: NonNullable<Task["shared"]>, minutes?: number) {
+    if (!operator) return;
+    const result = await startAuto(at, operator.accessToken, minutes);
+    if (result.ok) shared.show(result.task);
+    else setNotice({ text: `RoboMesh could not start choosing: ${result.error}` });
+  }
+
   // "Try it on the mesh" links from the landing page: /app/?add=<id>
   const linked = useRef(false);
   useEffect(() => {
@@ -334,10 +360,50 @@ export default function App() {
   const asks = withRoom.filter((t) => t.status === "working" && roomAsks[t.id]);
   const yours = rows.filter((r) => r.group === "yours");
   const counts = { jobs: yours.length, messages: asks.length };
+  const todos: Todo[] = [
+    ...asks.map((t) => ({ key: `room-${t.id}`, title: t.title, text: roomAsks[t.id]!, href: link("messages", t.id) })),
+    ...yours.map((r) => ({ key: r.task.id, title: r.task.title, text: r.text, href: link("jobs", r.task.id) })),
+  ];
+  const inside: Partial<Record<"jobs" | "robots" | "messages", Inside[]>> = {
+    jobs: rows.filter((r) => r.group !== "done").slice(0, 5).map((r) => ({ id: r.task.id, label: r.task.title, dot: r.group === "yours" ? "hot" : "on" })),
+    robots: agents.filter((a) => a.status === "working").slice(0, 5).map((a) => ({ id: a.id, label: a.name, dot: "hot" })),
+    messages: withRoom.filter((t) => t.status === "working").slice(0, 5).map((t) => ({ id: t.id, label: t.title, dot: roomAsks[t.id] ? "hot" : "on" })),
+  };
+  /** Post a job with what is in Settings, and watch it on the map. */
+  function send(title: string, amount: number, from: Agent, skill: string, picking: { minutes?: number } | null) {
+    const task = mesh.openTask(title, amount, from, skill, agents);
+    change((d) => ({ ...d, tasks: [task, ...d.tasks] }));
+    void shared.publish(task).then((at) => { if (at && picking) void startPicking(at, picking.minutes); });
+    return task;
+  }
+  function sendQuick(title: string) {
+    const over = overLimit(settings, settings.offer, tasks);
+    const from = agents.find((a) => a.id === settings.requester && a.status !== "offline") ?? agents.find((a) => a.status !== "offline");
+    if (over || !from) return setNotice({ text: over ?? "Switch on a robot first, so there is someone to ask for." });
+    if (!mesh.matching(agents, from.id, "").length) return setNotice({ text: "Add another robot first, so there is someone to ask." });
+    send(title, settings.offer, from, "", null);
+    go("map");
+  }
+  /** The next step of a job, when it takes only one press. */
+  function quick({ task: t }: JobRow): Quick | null {
+    const there = t.shared && held[t.shared.id];
+    if (there?.auto?.pick && mesh.isOpen(t)) return { label: `Approve ${there.auto.pick.name}, ${there.auto.pick.amount.toFixed(2)} Pi`, run: () => void auto(t.id, "approve") };
+    if (there?.auto && !there.auto.stopped) return there.auto.stalled ? { label: "See what happened", run: () => go("jobs", t.id) } : null;
+    if (mesh.isOpen(t)) {
+      if (t.waiting?.length) return null;
+      const best = t.bids.filter((b) => b.active).sort((a, b) => a.amount - b.amount)[0];
+      return best ? { label: `Choose ${nameOf(best.agentId)}, ${best.amount.toFixed(2)} Pi`, run: () => void award(t.id, best.agentId) }
+        : { label: "Ask again", run: () => void move(t.id, () => ({ action: "ask", fresh: true }), (x, all) => mesh.askAgain(x, all)) };
+    }
+    const worker = workerOf(t);
+    if (t.status === "working" && worker && !mesh.isLive(worker) && !teamwork.partOpen(t) && worker.status !== "offline") return { label: `Ask ${worker.name} for its report`, run: () => void runSimulated(t.id, "report") };
+    if (t.status === "verified") return { label: "Check the work", run: () => go("jobs", t.id) };
+    return null;
+  }
   function practise() {
     const task = guidedExample();
     change((d) => ({ ...d, agents: withBidders(d.agents), tasks: [task, ...d.tasks.filter((x) => x.id !== task.id)] }));
-    go("jobs", task.id);
+    go("map");
   }
   /** Release held money or dispute the work. The shared mesh is the only record of it. */
   async function escrow(taskId: string, action: Action, done: string) {
@@ -352,7 +418,7 @@ export default function App() {
     setCapabilityFilter("");
     setNotice(null);
     setMenu(false);
-    go("jobs");
+    go("map");
   }
 
   function download() {
@@ -389,6 +455,7 @@ export default function App() {
   const { view, id } = route;
   const job = view === "jobs" || view === "messages" ? tasks.find((t) => t.id === id) : undefined;
   const robot = view === "robots" ? agents.find((a) => a.id === id) : undefined;
+  const robotOnMap = view === "map" ? agents.find((a) => a.id === id) : undefined;
   const missing = <p className="empty">This is not here any more. It may have been removed, or belong to another browser.</p>;
   const roomsOff = service === "checking" ? "Checking whether encrypted rooms are on." : "Encrypted rooms are not switched on for this server yet. Jobs work without them.";
 
@@ -411,11 +478,9 @@ export default function App() {
               offer={settings.offer}
               overLimit={(price) => overLimit(settings, price, tasks)}
               shared={sharing && online}
-              onSubmit={(title, amount) => {
-                const task = mesh.openTask(title, amount, selected, need, agents);
-                change((d) => ({ ...d, tasks: [task, ...d.tasks] }));
-                void shared.publish(task);
-                go("jobs", task.id);
+              auto={autoPick?.ready && sharing && online ? { signedIn: !!operator, busy: authBusy || !!payment, onSignIn: () => void signIn() } : null}
+              onSubmit={(title, amount, picking) => {
+                go("jobs", send(title, amount, selected, need, picking).id);
               }}
             />
           </div>
@@ -449,28 +514,20 @@ export default function App() {
         return (
           <>
             <Head title="Robots and agents"><a className="btn" href={link("map")}>See them on the map</a></Head>
+            {adding ? <div className="body-pad"><AddAgent key="now" open agents={agents} onAdd={addAgent} /></div> : null}
             <RobotTable agents={agents} now={(a) => doingNow(a, tasks, said)} />
             <div className="body-pad">
-              <AddAgent agents={agents} onAdd={addAgent} />
+              {adding ? null : <AddAgent agents={agents} onAdd={addAgent} />}
               {sharing ? <ClaimAgent operator={operator} onSignIn={() => void signIn()} busy={authBusy || !!payment} /> : null}
             </div>
           </>
         );
       }
       case "map": return (
-        <>
-          <Head title="Live map" />
-          <MeshView theme={theme}
-            agents={agents}
-            tasks={tasks}
-            capabilityFilter={capabilityFilter}
-            selectedId={selected.id}
-            onSelect={setSelectedId}
-            onPower={setPower}
-            onRemove={removeAgent}
-            onPost={helpFor}
-          />
-        </>
+        <Home name={operator?.username} agents={agents} tasks={tasks} now={(a) => doingNow(a, tasks, said)} onPractise={practise} onNew={() => go("new")} onConnect={connect} onPost={helpFor}>
+        <LiveMap theme={theme} agents={agents} tasks={tasks} rows={rows} events={events} openId={robotOnMap?.id ?? null}
+          onOpen={(open) => go("map", open ?? undefined)} now={(a) => doingNow(a, tasks, said)} quick={quick} onPower={setPower} onRemove={removeAgent} onPost={helpFor} />
+        </Home>
       );
       case "messages": return id ? (
         <>
@@ -523,13 +580,14 @@ export default function App() {
       case "settings": return (
         <>
           <Head title="Settings" />
-          <SettingsPage settings={settings} onChange={changeSettings} agents={agents} operator={operator} busy={authBusy || !!payment}
+          <SettingsPage settings={settings} onChange={changeSettings} agents={agents} operator={operator} busy={authBusy || !!payment} autoPick={autoPick}
             onSignIn={() => void signIn()} onSignOut={() => setOperator(null)} onDownload={download} onRestart={restart} />
         </>
       );
       default: return id ? (
         <>
           <Head title={job?.title ?? "Job"} back={{ href: link("jobs"), label: "Jobs" }}>{job ? <strong className="price">{job.amount.toFixed(2)} Pi</strong> : null}</Head>
+          {job && job.status !== "cancelled" ? <JobStage key={`stage-${job.id}`} theme={theme} task={job} agents={agents} onOpen={(open) => go("robots", open)} /> : null}
           <div className="body-pad">
             {job ? (
               <JobDetail
@@ -561,6 +619,8 @@ export default function App() {
                 rooms={rooms}
                 onRelease={(taskId) => void escrow(taskId, { action: "release" }, "The money goes to the agent's owner.")}
                 onDispute={(taskId, reason, refund) => void escrow(taskId, { action: "dispute", reason, refund }, "Dispute sent. The agent can accept the refund or answer it.")}
+                autoReady={!!autoPick?.ready}
+                onAuto={(taskId, step) => void auto(taskId, step)}
               />
             ) : missing}
           </div>
@@ -583,32 +643,28 @@ export default function App() {
       );
     }
   }
+  function connect() { setAdding(true); go("robots"); }
   function helpFor(agentId: string) { setSelectedId(agentId); go("new"); }
 
-  const connections: [string, string, string][] = [
-    ["Shared mesh", !online || service === "down" ? "No connection" : service === "checking" ? "Checking" : sharing ? "Connected" : "This browser only", sharing && online && service !== "down" ? "on" : "off"],
-    ["Encrypted rooms", rooms ? "On" : service === "checking" ? "Checking" : "Off", rooms ? "on" : "off"],
-    ["Pi payments", live ? "Live" : "Practice only", live ? "on" : "off"],
+  const connections: [string, string, boolean][] = [
+    ["Shared mesh", !online || service === "down" ? "No connection" : service === "checking" ? "Checking" : sharing ? "Connected" : "This browser only", sharing && online && service !== "down"],
+    ["Encrypted rooms", rooms ? "On" : service === "checking" ? "Checking" : "Off", rooms],
+    ["Automatic picking", autoPick?.ready ? "On" : service === "checking" ? "Checking" : "Off", !!autoPick?.ready],
+    ["Pi payments", live ? "Live" : "Practice only", live],
   ];
 
   return (
     <div className={`app${menu ? " menu-open" : ""}`}>
       <div className="top">
-        <BetaBar />
         <header className="app-bar">
           <a href="/" aria-label="RoboMesh home"><Logo /></a>
-          <div className="app-actions">
             {!live && service !== "checking" ? <span className="practice" title="Real payments are off until the RoboMesh wallet is approved.">Practice mode<span>, no real Pi moves</span></span> : null}
-            <button type="button" className="theme" aria-label={theme === "dark" ? "Use light mode" : "Use dark mode"} title={theme === "dark" ? "Light mode" : "Dark mode"}
-              onClick={() => changeSettings({ theme: theme === "dark" ? "light" : "dark" })}><Icon key={theme} name={theme === "dark" ? "sun" : "moon"} /></button>
+          <div className="app-actions">
+            <BetaBar />
             {SANDBOX ? <span className="state">Pi test network</span> : null}
-            {operator ? (
-              <span className="operator">@{operator.username}</span>
-            ) : (
-              <button type="button" className="btn primary" onClick={signIn} disabled={authBusy || !!payment}>
-                {authBusy ? "Signing in…" : "Sign in with Pi"}
-              </button>
-            )}
+            <Bell todos={todos} paused={settings.paused} />
+            <Account operator={operator} busy={authBusy || !!payment} theme={settings.theme} connections={connections}
+              onTheme={(next) => changeSettings({ theme: next })} onSignIn={() => void signIn()} onSignOut={() => setOperator(null)} />
           </div>
         </header>
         {!online ? (
@@ -616,7 +672,7 @@ export default function App() {
         ) : null}
       </div>
 
-      <div role="status">
+      <div role="status" className="toasts">
         {notice ? (
           <div className="notice">
             <p>{notice.text}</p>
@@ -639,41 +695,12 @@ export default function App() {
         ) : null}
       </div>
 
-      <div className={`board${view === "activity" ? " full" : ""}`}>
-        <Sidebar view={view} counts={counts} onGo={() => setMenu(false)}>
-          <div className="whoami"><small>Operator</small><strong>{operator ? `@${operator.username}` : "Not signed in"}</strong></div>
-          <button type="button" className="find-open" onClick={() => setFinding(true)}><Icon name="search" />Find anything<kbd aria-hidden="true">Ctrl K</kbd></button>
-        </Sidebar>
-
-        <main className={view === "activity" ? "stack" : "panel"} key={`${view}/${id ?? ""}`}>{screen()}</main>
-
-        {view === "activity" ? null : <aside className="rail" aria-label="Overview">
-          {tasks.some((t) => t.id === "example") ? null : (
-            <section className="starter">
-              <h2>First time here?</h2>
-              <p>Follow one practice job from start to finish. It takes about a minute, and nothing is paid.</p>
-              <button type="button" className="btn" onClick={practise}>Start practice job</button>
-            </section>
-          )}
-          <section className="panel">
-            <h2>Needs you</h2>
-            {settings.paused ? <p className="blocked">New work is paused. <a href={link("settings")}>Settings</a></p> : null}
-            {asks.length || yours.length ? (
-              <ul className="links">
-                {asks.map((t) => <li key={`room-${t.id}`}><i className="dot hot" /><span><a href={link("messages", t.id)}>{t.title}</a><small>{roomAsks[t.id]}</small></span></li>)}
-                {yours.slice(0, 5).map((r) => <li key={r.task.id}><i className="dot hot" /><span><a href={link("jobs", r.task.id)}>{r.task.title}</a><small>{r.text}</small></span></li>)}
-              </ul>
-            ) : <p className="empty">Nothing needs you right now.</p>}
-          </section>
-          <section className="panel"><h2>Recent activity</h2><Activity items={events} short={5} /></section>
-          <section className="panel">
-            <h2>Connections</h2>
-            <dl className="connections">{connections.map(([name, state, dot]) => <div key={name}><dt>{name}</dt><dd><i className={`dot ${dot}`} />{state}</dd></div>)}</dl>
-          </section>
-        </aside>}
+      <div className={`board${view === "map" ? " on-map" : ""}`}>
+        <Sidebar view={view} id={id} counts={counts} inside={inside} onGo={() => setMenu(false)} />
+        <main className={view === "activity" ? "stack" : view === "map" ? "" : "panel"} key={view === "map" ? view : `${view}/${id ?? ""}`}>{screen()}</main>
+        {view === "new" || (view === "messages" && id) ? null : <Command tasks={tasks} agents={agents} offer={settings.offer} shared={sharing && online} onPost={sendQuick} />}
       </div>
 
-      <QuickFind open={finding} onOpen={setFinding} tasks={tasks} agents={agents} />
       <PhoneTabs view={view} counts={counts} open={menu} onMore={() => setMenu(!menu)} onGo={() => setMenu(false)} />
     </div>
   );

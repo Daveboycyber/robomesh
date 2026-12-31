@@ -78,6 +78,7 @@ export async function start() {
       const point = where(task.title, places);
       if (!point) throw new Error("the title names no point to fly to");
       progress(`flying to ${point.name}`);
+      // Called off in the air? It still finishes and lands: that is the safe way for it to stop.
       return flyOnce(point, progress, { moved: room.location });
     },
   });

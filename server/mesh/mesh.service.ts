@@ -2,10 +2,13 @@ import { randomBytes, randomInt, verify } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import type { Request } from "express";
 import { ApiError } from "../common/api-error.js";
+import { MAX_REDISPATCHES } from "../protocol/sla.js";
+import { SpendingCapGuard } from "../protocol/spending-cap.js";
+import type { Auto, Cancel } from "../protocol/types.js";
 import { Store } from "../store/store.js";
-import { AGENT_ID, agentIdFor, awardLines, checkSignature, MAX_SKEW_MS, MeshKey, oldAgentIdFor, publicKeyObject } from "./identity.js";
-import type { ActionInput, AgentInput, AnswerInput, BidInput, FailInput, ObservationInput, PlaceInput, SubtaskInput, TaskInput, WorkInput } from "./mesh.schemas.js";
-import type { LearningSample, MeshLedgerEntry, Payout, Proof, Resolution, SharedAgent, SharedObservation, SharedPlace, SharedTask, Signed, Split, TaskStatus } from "./mesh.types.js";
+import { AGENT_ID, agentIdFor, awardLines, cancelLines, checkSignature, MAX_SKEW_MS, MeshKey, oldAgentIdFor, publicKeyObject } from "./identity.js";
+import type { ActionInput, AgentInput, AnswerInput, AutoInput, BidInput, FailInput, ObservationInput, PlaceInput, SubtaskInput, TaskInput, WorkInput } from "./mesh.schemas.js";
+import type { Failure, LearningSample, MeshLedgerEntry, Payout, Proof, Resolution, SharedAgent, SharedObservation, SharedPlace, SharedTask, Signed, Split, TaskStatus } from "./mesh.types.js";
 import { bidValue, newProfile, reputationOf, type Profile, type Stats } from "./reputation.js";
 import { matches, newId, newKey, sha256 } from "./secrets.js";
 
@@ -50,9 +53,12 @@ export function splitOf(amount: number, refund: number, bps = feeBps()): Split {
   };
 }
 
+/** What anyone may see of automatic picking: not who the operator is. */
+const publicAuto = ({ pick, maxMinutes, redispatches, stalled, stopped, waiting }: Auto) => ({ pick, maxMinutes, redispatches, stalled, stopped, waiting });
+
 /** What anyone may see of a task: no key, and not who paid. */
-function publicTask({ keyHash: _, escrow, ...task }: SharedTask) {
-  return { ...task, escrow: escrow ? { amount: escrow.amount, txid: escrow.txid, paidAt: escrow.paidAt } : null };
+function publicTask({ keyHash: _, escrow, auto, ...task }: SharedTask) {
+  return { ...task, auto: auto ? publicAuto(auto) : null, escrow: escrow ? { amount: escrow.amount, txid: escrow.txid, paidAt: escrow.paidAt } : null };
 }
 type PublicTask = ReturnType<typeof publicTask>;
 
@@ -73,7 +79,8 @@ function publicAgent({ keyHash: _, seen, ...agent }: SharedAgent, profile: Profi
 /**
  * The mesh that everyone shares. Who may do what:
  *   the operator who posted a task, holding its key: ask again, award, confirm, reopen, cancel,
- *     and once paid: release the money or dispute the work
+ *     and once paid: release the money or dispute the work. Signed in with Pi as well, they can have
+ *     RoboMesh pick a robot, which they then approve or refuse
  *   an agent, holding its token (and its key, if it has one): bid, report its own job done,
  *     answer a dispute, and hand out a code that lets its owner claim it
  *   this server, after Pi confirms a payment: hold the money, and pay it out when it is due
@@ -83,7 +90,9 @@ function publicAgent({ keyHash: _, seen, ...agent }: SharedAgent, profile: Profi
 export class MeshService {
   readonly key = new MeshKey();
 
-  constructor(@Inject(Store) private readonly store: Store) {}
+  readonly spending: SpendingCapGuard;
+
+  constructor(@Inject(Store) private readonly store: Store) { this.spending = new SpendingCapGuard(store); }
 
   async list() {
     const [agents, tasks, ledger, places, observations, learning] = await Promise.all([
@@ -119,6 +128,23 @@ export class MeshService {
   /** Agents working right now on a part of this task that its agent handed out. */
   async helpersOf(parentId: string): Promise<string[]> {
     return (await this.subtasksOf(parentId)).flatMap((t) => (t.status === "working" && t.award?.agentId ? [t.award.agentId] : []));
+  }
+
+  /** Whether something that can move is still working on a part of this task. */
+  async hasPhysicalHelpers(parentId: string): Promise<boolean> {
+    const ids = await this.helpersOf(parentId);
+    const agents = await this.agents(ids);
+    return ids.some((id) => canMove(agents.get(id)));
+  }
+
+  async agents(ids: string[]) {
+    const rows = await this.store.getMany<SharedAgent>(ids.map((id) => `agent:${id}`));
+    return new Map(ids.flatMap((id, i) => (rows[i] ? [[id, rows[i]!] as const] : [])));
+  }
+
+  async scores(ids: string[]) {
+    const profiles = await this.profiles(ids);
+    return new Map(ids.map((id) => [id, reputationOf(profiles.get(id)?.stats ?? newProfile(id, null).stats).score]));
   }
 
   async profile(agentId: string) { return this.store.get<Profile>(profileKey(agentId)); }
@@ -199,6 +225,11 @@ export class MeshService {
       jobs: tasks.filter((t) => t.status === "working" && mine(t)),
       /** Operators asking for money back. Answer with POST /api/disputes. */
       disputes: tasks.filter((t) => t.status === "disputed" && mine(t) && !t.dispute?.answer),
+      /** Jobs this agent was taken off. Stop working on them; the report would be refused. */
+      cancelled: tasks.filter((t) => !(t.status === "working" && mine(t))).flatMap((t) => {
+        const cancel = t.cancels?.filter((c) => c.agentId === agent.id).at(-1);
+        return cancel ? [{ taskId: t.id, title: t.title, at: cancel.at, sig: cancel.sig }] : [];
+      }),
       /** Mesh's public key, to check award signatures with */
       meshKey: this.key.publicKey(),
     };
@@ -247,12 +278,12 @@ export class MeshService {
    * the operator gets all of it back. Either way it counts as a job not finished on the agent's record.
    */
   async fail(agent: SharedAgent, { taskId, reason }: FailInput) {
+    // This robot has stopped, but something it hired may still be moving. Then a person decides.
+    const human = await this.hasPhysicalHelpers(taskId);
     const result = await this.changeTask(taskId, (t) => {
       if (t.award?.agentId !== agent.id) throw new ApiError("This job was not awarded to this agent.", "forbidden");
       if (t.status !== "working") throw new ApiError("This job is not in progress.", "conflict");
-      const failure = { agentId: agent.id, name: t.award.name, reason, at: Date.now() };
-      if (t.escrow) return { ...closed(t, t.escrow.amount, "failed"), failure };
-      return { ...t, status: "open", round: 1, roundAt: Date.now(), limit: null, bids: [], award: null, proof: null, failure };
+      return handedBack(t, { agentId: agent.id, name: t.award.name, reason, at: Date.now() }, { human });
     });
     await this.afterClose(result.full);
     return { task: result.task };
@@ -325,7 +356,70 @@ export class MeshService {
     return { task: publicTask(task), taskKey: key };
   }
 
+  /** The operator, known to Pi, lets RoboMesh pick the robot. They still approve it before it starts. */
+  async pickForMe(id: string, uid: string, { key, maxMinutes }: AutoInput) {
+    return { task: (await this.changeTask(id, (t) => {
+      if (!matches(key, t.keyHash)) throw new ApiError("Only the operator who posted this task can change it.", "forbidden");
+      if (t.status !== "open") throw new ApiError(`This task is already ${t.status}.`, "conflict");
+      if (t.parentId) throw new ApiError("The agent that posted a subtask chooses who does it.", "conflict");
+      if (t.auto && !t.auto.stopped) return { ...t, auto: { ...t.auto, maxMinutes: maxMinutes ?? null } };
+      const auto: Auto = {
+        operator: sha256(uid), maxMinutes: maxMinutes ?? null, redispatches: 0, skip: t.auto?.skip ?? [], pick: null, spend: null,
+        missed: 0, checkedAt: 0, stalled: null, stopped: null, waiting: null,
+      };
+      return { ...t, auto };
+    })).task };
+  }
+
+  /** Take a robot that went quiet, or ran late, off its job. Null: it moved on in the meantime. */
+  async replace(id: string, awardAt: number | undefined, reason: string) {
+    const result = await this.changeTask(id, (t) => {
+      if (t.status !== "working" || !t.auto || t.award?.at !== awardAt) throw new ApiError("This job has moved on.", "conflict");
+      return this.takenBack(t, reason);
+    });
+    await this.afterClose(result.full);
+    return result.full;
+  }
+  private takenBack(t: SharedTask, reason: string) {
+    const at = Date.now(), agentId = t.award!.agentId!;
+    return handedBack(t, { agentId, name: t.award!.name, reason, at }, { cancel: this.cancelFor(t.id, agentId, at) });
+  }
+  private cancelFor(taskId: string, agentId: string, at: number): Cancel {
+    return { agentId, at, sig: this.key.sign(cancelLines(taskId, agentId, at)) };
+  }
+
+  /** Post a refunded job again, with the same key, so its operator can still act on it. Safe to repeat. */
+  async repost(t: SharedTask) {
+    if (!t.repostAs || t.reposted) return;
+    const now = Date.now();
+    const next: SharedTask = {
+      id: t.repostAs, title: t.title, requester: t.requester, needs: t.needs, offer: t.offer,
+      limit: null, round: 1, roundAt: now, status: "open", bids: [], award: null, proof: null, txid: null,
+      escrow: null, releaseAt: null, dispute: null, resolution: null, split: null, failure: t.failure, auto: t.auto,
+      keyHash: t.keyHash, created: now, updated: now,
+    };
+    await this.store.addOnce("task", next.id, next, KEEP);
+    await this.changeTask(t.id, (x) => ({ ...x, reposted: true }));
+  }
+
+  /** What a replaced robot handed out goes with it. The next robot decides for itself what to hand out. */
+  async cancelOldParts(t: SharedTask) {
+    const now = t.status === "working" ? t.award?.agentId : null;
+    for (const kid of await this.openSubtasks(t.id)) {
+      if (kid.delegatedBy === now) continue;
+      await this.changeTask(kid.id, (k) => {
+        if (k.status !== "open" && k.status !== "working") return k;
+        const cancels = k.award?.agentId ? [...(k.cancels ?? []), this.cancelFor(k.id, k.award.agentId, Date.now())] : k.cancels;
+        return k.escrow ? { ...closed(k, k.escrow.amount, "failed"), cancels } : { ...k, status: "cancelled", bids: [], cancels };
+      }).then((r) => this.afterClose(r.full));
+    }
+  }
+
   async act(id: string, key: string, input: ActionInput) {
+    if (input.action === "approve") {
+      const agent = (await this.agents([input.agentId])).get(input.agentId);
+      if (!agent || Date.now() - agent.seen >= ONLINE_MS) throw new ApiError("That robot is not connected right now. Refuse it to have another picked.", "conflict");
+    }
     let before: SharedTask | null = null;
     const result = await this.changeTask(id, (t) => {
       before = t;
@@ -336,11 +430,11 @@ export class MeshService {
       switch (input.action) {
         case "ask": {
           need("open");
-          if (input.fresh) return { ...t, limit: null, bids: [], roundAt: Date.now() };
+          if (input.fresh) return { ...unpicked(t), limit: null, bids: [], roundAt: Date.now() };
           if (t.round >= MAX_ROUNDS) throw new ApiError("That was the last round.", "conflict");
           if (input.limit && input.limit > t.offer) throw new ApiError("The limit cannot be above the offer.");
           const limit = input.limit ?? t.limit;
-          return { ...t, round: t.round + 1, roundAt: Date.now(), limit, bids: t.bids.filter((b) => b.amount <= (limit ?? t.offer)) };
+          return { ...unpicked(t), round: t.round + 1, roundAt: Date.now(), limit, bids: t.bids.filter((b) => b.amount <= (limit ?? t.offer)) };
         }
         case "award": {
           need("open");
@@ -349,20 +443,39 @@ export class MeshService {
           if (input.agentId && !t.bids.some((b) => b.agentId === input.agentId && b.amount === input.amount)) {
             throw new ApiError("That bid has changed. Look at the latest bids.", "conflict");
           }
-          const at = Date.now();
-          const sig = input.agentId ? this.key.sign(awardLines(t.id, input.agentId, input.amount, at)) : null;
-          return { ...t, status: "working", award: { agentId: input.agentId, name: input.name, amount: input.amount, at, sig } };
+          // The operator chose, so automatic picking is over for this job.
+          return this.awarded({ ...t, auto: null }, input);
         }
+        case "approve": {
+          need("open");
+          const pick = t.auto?.pick;
+          if (!pick || pick.until <= Date.now() || pick.agentId !== input.agentId || pick.amount !== input.amount) {
+            throw new ApiError("That pick has changed. Look at the latest one.", "conflict");
+          }
+          return this.awarded({ ...t, auto: { ...t.auto!, pick: null, missed: 0, checkedAt: Date.now(), waiting: null } }, pick);
+        }
+        case "decline": {
+          need("open");
+          if (t.auto?.pick?.agentId !== input.agentId) throw new ApiError("That pick has changed. Look at the latest one.", "conflict");
+          return { ...t, auto: { ...t.auto, pick: null, spend: null, skip: [...new Set([...t.auto.skip, input.agentId])] } };
+        }
+        case "manual":
+          need("open");
+          return { ...t, auto: null };
+        case "safe":
+          need("working");
+          if (!t.auto?.stalled) throw new ApiError("This robot is still on the job.", "conflict");
+          return this.takenBack(t, t.auto.stalled.reason === "late" ? "it ran out of time" : "it lost its connection");
         case "done":
           need("working");
           return verified(t, proofOf(t, { summary: input.summary }, "operator"));
         case "reopen":
           need("working", "verified");
           if (t.escrow) throw new ApiError("The money for this task is already held. Dispute the work instead.", "conflict");
-          return { ...t, status: "open", round: 1, roundAt: Date.now(), limit: null, bids: [], award: null, proof: null, releaseAt: null };
+          return { ...reopened(t), auto: null };
         case "cancel":
           need("open");
-          return { ...t, status: "cancelled", bids: [] };
+          return { ...unpicked(t), status: "cancelled", bids: [] };
         case "release":
           need("verified", "disputed");
           if (!t.escrow) throw new ApiError("Nothing has been paid for this task yet.", "conflict");
@@ -379,11 +492,18 @@ export class MeshService {
     });
     const was = before as SharedTask | null;
     const agentId = was?.award?.agentId;
-    if (input.action === "award") await this.bump(input.agentId, (s) => { s.awarded++; });
+    if (input.action === "award" || input.action === "approve") await this.bump(input.agentId, (s) => { s.awarded++; });
     if (input.action === "done") await this.bump(agentId, (s) => { s.completed++; });
     if (input.action === "dispute") await this.bump(agentId, (s) => { s.disputed++; });
-    if (input.action === "release") await this.afterClose(result.full);
+    if (input.action === "approve" && result.full.auto?.spend) await this.spending.confirm(result.full.auto.spend).catch(() => undefined);
+    if (input.action === "release" || input.action === "safe") await this.afterClose(result.full);
     return { task: result.task };
+  }
+
+  private awarded(t: SharedTask, { agentId, name, amount }: { agentId: string | null; name: string; amount: number }): SharedTask {
+    const at = Date.now();
+    const sig = agentId ? this.key.sign(awardLines(t.id, agentId, amount, at)) : null;
+    return { ...t, status: "working", award: { agentId, name, amount, at, sig } };
   }
 
   /** The agent's side of a dispute. Accepting gives back what was asked; refusing leaves it to RoboMesh. */
@@ -485,7 +605,7 @@ export class MeshService {
    */
   async funded(id: string, amount: number, txid: string | null, uid: string) {
     let returned = false;
-    const task = await this.store.update<SharedTask>(`task:${id}`, KEEP_MONEY, (t) => {
+    const task = await this.save(id, KEEP_MONEY, (t) => {
       returned = false;
       if (t.escrow) return t;
       const escrow = { amount, txid, paidAt: Date.now(), uid };
@@ -513,7 +633,7 @@ export class MeshService {
         || (t.status === "disputed" && t.dispute && !t.dispute.answer && t.dispute.at + window <= now));
       if (!due) return t;
       let closedNow = false;
-      const next = await this.store.update<SharedTask>(`task:${t.id}`, ttlOf, (cur) => {
+      const next = await this.save(t.id, ttlOf, (cur) => {
         closedNow = false;
         if (cur.status === "verified" && cur.releaseAt && cur.releaseAt <= now) {
           closedNow = true;
@@ -610,11 +730,45 @@ export class MeshService {
     return kids.filter((t) => t.status === "open" || t.status === "working");
   }
 
-  private async changeTask(id: string, change: (t: SharedTask) => SharedTask) {
-    const task = await this.store.update<SharedTask>(`task:${id}`, ttlOf, (t) => ({ ...change(t), updated: Date.now() }));
+  /** Every change to a task goes through here, so money set aside for it is freed when it no longer applies. */
+  private async save(id: string, ttl: number | ((t: SharedTask) => number), change: (t: SharedTask) => SharedTask) {
+    let before = null as SharedTask | null;
+    const task = await this.store.update<SharedTask>(`task:${id}`, ttl, (t) => { before = t; return change(t); });
+    const spend = before?.auto?.spend;
+    // If this fails the money stays counted until it ages out: stricter, never looser.
+    if (task && spend && task.auto?.spend?.id !== spend.id) await this.spending.release(spend).catch(() => undefined);
+    return task;
+  }
+
+  async changeTask(id: string, change: (t: SharedTask) => SharedTask) {
+    const task = await this.save(id, ttlOf, (t) => ({ ...change(t), updated: Date.now() }));
     if (!task) throw new ApiError("This task is no longer on the shared mesh.", "gone");
     return { task: publicTask(task), full: task };
   }
+}
+
+/** Anything not known to be software or a simulation may be a machine that moves. */
+export const canMove = (agent: SharedAgent | undefined) => agent?.kind !== "software" && agent?.kind !== "simulator";
+
+const unpicked = (t: SharedTask): SharedTask => (t.auto ? { ...t, auto: { ...t.auto, pick: null, spend: null } } : t);
+const reopened = (t: SharedTask): SharedTask =>
+  ({ ...t, status: "open", round: 1, roundAt: Date.now(), limit: null, bids: [], award: null, proof: null, releaseAt: null });
+
+/**
+ * A job whose robot is off it. Without money held it opens again for others; with it, the operator gets
+ * all of it back. With automatic picking another robot is found, twice at most: then a person decides.
+ */
+function handedBack(t: SharedTask, failure: Failure, { human = false, cancel }: { human?: boolean; cancel?: Cancel } = {}): SharedTask {
+  const base: SharedTask = { ...t, failure, ...(cancel ? { cancels: [...(t.cancels ?? []), cancel] } : {}) };
+  if (t.auto) {
+    const stop = human || t.auto.redispatches >= MAX_REDISPATCHES;
+    base.auto = {
+      ...t.auto, redispatches: t.auto.redispatches + (stop ? 0 : 1), skip: [...new Set([...t.auto.skip, failure.agentId])],
+      pick: null, spend: null, missed: 0, checkedAt: 0, stalled: null, stopped: stop ? "human" : null, waiting: null,
+    };
+    if (t.escrow && !stop) base.repostAs = `ts_${sha256(`${t.id} again`).slice(0, 12)}`;
+  }
+  return t.escrow ? closed(base, t.escrow.amount, "failed") : reopened(base);
 }
 
 /** Work reported done. If the money is already held, the dispute window starts now. */
@@ -642,7 +796,8 @@ function ledgerEntry(t: SharedTask, at: number, node: SharedAgent | null): MeshL
 function closed(t: SharedTask, refund: number, by: Resolution["by"]): SharedTask {
   const split = splitOf(t.escrow!.amount, refund);
   return {
-    ...t, status: split.owner > 0 || split.fee > 0 ? "settled" : "refunded", split,
+    // Money that all went back was not spent.
+    ...(split.owner > 0 || split.fee > 0 ? t : unpicked(t)), status: split.owner > 0 || split.fee > 0 ? "settled" : "refunded", split,
     resolution: { refund: split.refund, by, at: Date.now() }, releaseAt: null,
   };
 }

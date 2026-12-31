@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { Group, JobRow } from "@/lib/jobs";
 import { link } from "@/lib/route";
+import { Progress } from "./Progress";
+import { RobotPic } from "./RobotPic";
 import { Filters } from "./Table";
 
 const DOT: Record<Group, string> = { yours: "hot", active: "on", done: "off" };
@@ -21,13 +23,13 @@ export function JobTable({ rows }: { rows: JobRow[] }) {
         { id: "done", label: "Finished", count: count("done"), dot: "off" },
       ]} />
       <table>
-        <thead><tr><th>Job</th><th className="wide-only">Robot</th><th className="wide-only">State</th><th className="num">Price</th></tr></thead>
+        <thead><tr><th>Job</th><th className="wide-only">Robot</th><th className="wide-only">Progress</th><th className="num">Price</th></tr></thead>
         <tbody>
-          {shown.map(({ task, group: g, state, text, robot }) => (
-            <tr key={task.id}>
+          {shown.map(({ task, group: g, state, text, robot }, i) => (
+            <tr key={task.id} className={g} style={{ "--i": Math.min(i, 10) } as React.CSSProperties}>
               <td className="main"><div><i className={`dot ${DOT[g]}`} /><span><a href={link("jobs", task.id)}>{task.title}</a><small>{text}</small></span></div></td>
-              <td className="wide-only">{robot?.name ?? "Not chosen"}</td>
-              <td className="wide-only">{state}</td>
+              <td className="wide-only"><span className="who">{robot ? <><RobotPic agent={robot} size={36} />{robot.name}</> : <span className="soft">Not chosen</span>}</span></td>
+              <td className="wide-only"><Progress task={task} /><small>{state}</small></td>
               <td className="num">{task.amount.toFixed(2)} Pi</td>
             </tr>
           ))}

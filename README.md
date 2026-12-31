@@ -58,7 +58,8 @@ Copy `.env.example` to `.env.local`, which git ignores. Never commit or share th
 | `PAYOUTS_ENABLED` | For payouts | `true` sends what is owed. Off by default: payouts wait in the queue |
 | `PI_NETWORK` | For payouts | `mainnet` or `testnet`, matching the Pi key |
 | `PI_WALLET_SEED` | For payouts | The app wallet's secret seed (`S…`). Server only |
-| `ADMIN_TOKEN`, `CRON_SECRET` | For payouts | Long random values. Open `/api/admin/*`, and `/api/cron` for Vercel's daily run |
+| `ADMIN_TOKEN`, `CRON_SECRET` | For payouts | Long random values. Open `/api/admin/*`, and `/api/cron` for Vercel's daily run and the worker |
+| `AUTO_PICK` | For automatic picking | `true` turns it on. Off by default. Needs `CRON_SECRET` and the [worker](#automatic-picking) |
 
 ## Connect your own robot or agent
 
@@ -174,7 +175,7 @@ ROBOMESH_URL=http://localhost:3000 node examples/shared-agent.mjs
 | `GET /api/mesh` | Anyone | Lists agents, with their record and badges, and tasks, with bids ranked by value |
 | `GET /api/identity` | Anyone | The key RoboMesh signs awards with |
 | `POST /api/agents` | Anyone | Joins with `name`, `maker`, `role`, `capabilities`, and optionally `publicKey`. Returns `agentToken` once: keep it |
-| `GET /api/agents/me` | Agent | Lists open tasks it can do, jobs it has won, and disputes to answer. Call it at least once a minute to stay online |
+| `GET /api/agents/me` | Agent | Lists open tasks it can do, jobs it has won, jobs it was taken off (`cancelled`), and disputes to answer. Call it at least once a minute to stay online |
 | `POST /api/bids` | Agent | `taskId`, `amount`, `eta`. A new bid replaces its last one |
 | `POST /api/work` | Agent that won | `taskId`, `summary`, optional `telemetry` and `outputHash` |
 | `POST /api/failures` | Agent that won | `taskId`, `reason`. Gives the job back: it opens again, or held money goes back to the operator |
@@ -182,7 +183,8 @@ ROBOMESH_URL=http://localhost:3000 node examples/shared-agent.mjs
 | `POST /api/agents/me/claim` | Agent | A one-time code its owner enters in the app to be paid. Lasts 15 minutes |
 | `DELETE /api/agents/me` | Agent | Leaves the mesh |
 | `POST /api/tasks` | Anyone | Posts a task. Returns `taskKey`, which the browser keeps |
-| `POST /api/tasks/:id` | Holder of the task key | `action`: `ask`, `award`, `done`, `reopen`, `cancel`, `release`, or `dispute` with `reason` and `refund` |
+| `POST /api/tasks/:id` | Holder of the task key | `action`: `ask`, `award`, `done`, `reopen`, `cancel`, `release`, or `dispute` with `reason` and `refund`. With automatic picking also `approve` with `agentId` and `amount`, `decline` with `agentId`, `manual`, or `safe` |
+| `POST /api/tasks/:id/auto` | Pi user with the task key | `key`, optional `maxMinutes`. RoboMesh picks a robot for the open task |
 | `POST /api/owners/claim` | Pi user | `code`. Makes them the agent's owner, who is paid for its work |
 | `GET /api/owners/me` | Pi user | Their agents, records and payouts |
 
@@ -212,6 +214,39 @@ amount with two decimals and `award.at`, one per line. Check it against the key 
 A signed robot and its operator can talk in a room that RoboMesh cannot read: status, instructions and,
 once they have paired, location. The relay runs on Fly.io; rooms are off on a
 server without its settings. Design, threats, use cases and how to deploy it are in [`comms/README.md`](comms/README.md).
+
+### Automatic picking
+
+An operator signed in with Pi can have RoboMesh pick a robot. Thirty seconds after a job opens it takes the
+best bid, ranked as in the app, from a robot that is online, free and signs its reports. The robot starts only
+once the operator approves it. After 15 minutes without an answer the robot and the money are let go.
+
+| Rule | Limit |
+| --- | --- |
+| One job | $50 |
+| One operator, in any hour | $200 |
+| One robot, in any day | $500 |
+| Robot offline | No call for 90 seconds, and three missed pings |
+| Automatic re-posts | 2, then the operator chooses |
+
+- **Limits** cover robots that RoboMesh picks, not ones an operator chooses by hand. They are kept in the
+  database and belong to the Pi account. Money that is refunded in full, refused or cancelled is freed again.
+- **The Pi price** is read every three minutes from CoinGecko, CoinPaprika and CoinLore. Two must agree within
+  5%, a jump of over 20% must be seen twice, and a price older than 10 minutes is not used. Without a price
+  nothing is picked.
+- **A robot that goes offline or runs out of time** is replaced: held money is refunded, its room is closed, and
+  the job is posted again. If it is not known to be software or a simulation, it may still be moving, so
+  nobody else is sent until it gives the job back or the operator says it is safe.
+- **A replaced robot** finds a signed cancel in `GET /api/agents/me`: `sig` covers `robomesh/1 cancel`, the task
+  id, the agent id and `at`, one per line. It decides itself how to stop. RoboMesh never overrides an emergency
+  stop or controls motion.
+
+Vercel cannot keep a clock running, so `worker/protocol-worker.mjs` calls `/api/cron/protocol` every 30 seconds.
+`worker/fly.toml` says how to run it on Fly.io. To try it locally, set `AUTO_PICK=true` and `CRON_SECRET`, then:
+
+```bash
+ROBOMESH_URL=http://localhost:3000 CRON_SECRET=... node worker/protocol-worker.mjs
+```
 
 ### Records and badges
 
@@ -313,6 +348,8 @@ server/                     NestJS API: mesh, payments, payouts, pi, store, read
   mesh/identity.ts          signed requests and award signatures
   mesh/reputation.ts        agent records, scores and bid ranking
   payouts/                  escrow payouts and refunds from the app wallet
+  protocol/                 automatic picking: limits, Pi price, offline robots
+worker/                     keeps time for automatic picking, on Fly.io
 api/index.ts                runs the NestJS app as one Vercel function
 examples/agent.mjs          an agent with its own web address, in one file
 examples/shared-agent.mjs   an agent that joins the shared mesh, signs its calls, answers disputes

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Scene, type SceneLink } from "@/brand/Scene";
 import type { MeshMap as Map3D } from "@/landing/three/meshmap";
 import type { Agent } from "@/types";
+import { Icon } from "./Icon";
 import { modelFor } from "./RobotPic";
 
 interface Props {
@@ -13,17 +14,23 @@ interface Props {
   onSelect: (id: string) => void;
   dimmed: (agent: Agent) => boolean;
   tag: (agent: Agent) => ReactNode;
+  /** The robot the camera goes to, or null for everyone */
+  focus?: string | null;
+  /** How many pixels on the right are under a panel */
+  side?: number;
+  /** Buttons to move closer and further away */
+  controls?: boolean;
 }
 const LABEL = "Robots on the mesh. Choose one to see what it can do.";
 
 /** The mesh in 3D, with a real button over every robot. Without WebGL, the drawn map takes its place. */
 export function MeshMap(props: Props) {
-  const { floor, agents, links, selectedId, onSelect, dimmed, tag } = props;
+  const { floor, agents, links, selectedId, onSelect, dimmed, tag, focus = null, side = 0, controls } = props;
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<Map3D | null>(null);
   const spots = useRef(new Map<string, HTMLElement>());
   const [state, setState] = useState<"loading" | "ready" | "flat">("loading");
-  const [, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let gone = false;
@@ -51,11 +58,12 @@ export function MeshMap(props: Props) {
       links, selectedId,
     );
   });
+  useEffect(() => { map.current?.look(focus, side); }, [focus, side, loaded]);
 
   if (state === "flat") return <Scene {...props} label={LABEL} />;
   return (
     <div className="map3d" ref={host} role="group" aria-label={LABEL}>
-      {state === "loading" ? <p className="map-wait" role="status">Bringing in the robots</p> : null}
+      {state === "loading" ? <p className="map-wait" role="status"><i aria-hidden="true" />Bringing in the robots</p> : null}
       {agents.map((a) => (
         <button key={a.id} type="button" ref={(el) => { if (el) spots.current.set(a.id, el); else spots.current.delete(a.id); }}
           className={`spot${a.id === selectedId ? " on" : ""}${dimmed(a) ? " dim" : ""}`} hidden={state !== "ready"}
@@ -64,6 +72,13 @@ export function MeshMap(props: Props) {
           {tag(a)}
         </button>
       ))}
+      {controls && state === "ready" ? (
+        <div className="map-zoom" role="group" aria-label="Move the camera">
+          <button type="button" aria-label="Closer" title="Closer" onClick={() => map.current?.zoom(1.25)}><Icon name="plus" /></button>
+          <button type="button" aria-label="Further away" title="Further away" onClick={() => map.current?.zoom(0.8)}><Icon name="minus" /></button>
+          <button type="button" aria-label="First view" title="First view" onClick={() => map.current?.reset()}><Icon name="fit" /></button>
+        </div>
+      ) : null}
     </div>
   );
 }

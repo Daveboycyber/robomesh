@@ -44,10 +44,11 @@ export function useSharedMesh({ enabled, change, onProblem }: Options) {
   const forget = useCallback((id: string) =>
     change((d) => ({ ...d, tasks: d.tasks.map((t) => (t.id === id ? { ...t, shared: undefined } : t)) })), [change]);
 
-  const publish = useCallback(async (task: Task) => {
-    if (!enabled) return;
+  /** Post it for everyone. Returns where it is there, if it worked. */
+  const publish = useCallback(async (task: Task): Promise<Task["shared"]> => {
+    if (!enabled) return undefined;
     const result = await postTask(task);
-    if (!result.ok) return onProblem(`“${task.title}” is only on this device: ${result.error}`);
+    if (!result.ok) { onProblem(`“${task.title}” is only on this device: ${result.error}`); return undefined; }
     const shared = { id: result.task.id, key: result.taskKey };
     change((d) => {
       const mine = d.tasks.find((t) => t.id === task.id);
@@ -58,6 +59,7 @@ export function useSharedMesh({ enabled, change, onProblem }: Options) {
       }
       return { ...d, tasks: d.tasks.map((t) => (t === mine ? { ...t, shared } : t)) };
     });
+    return shared;
   }, [enabled, change, onProblem]);
 
   /**
@@ -72,11 +74,14 @@ export function useSharedMesh({ enabled, change, onProblem }: Options) {
     // Asking starts a new round each time, so it is never repeated blindly.
     const result = await (action.action === "ask" ? actOn(shared, action) : withRetry(() => actOn(shared, action)));
     busy.current.delete(task.id);
-    if (result.ok) return true;
+    if (result.ok) { setTasks((all) => all.map((t) => (t.id === result.task.id ? { ...t, ...result.task } : t))); return true; }
     if (result.code === "gone") { forget(task.id); return true; }
     onProblem(result.error);
     return false;
   }, [forget, onProblem]);
 
-  return { tasks, places, observations, learning, publish, act, forget };
+  /** Show a job as the server just returned it, without waiting for the next look. */
+  const show = useCallback((task: SharedTask) => setTasks((all) => all.map((t) => (t.id === task.id ? { ...t, ...task } : t))), []);
+
+  return { tasks, places, observations, learning, publish, act, forget, show };
 }

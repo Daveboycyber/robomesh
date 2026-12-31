@@ -62,7 +62,7 @@ function turtlesim(ros) {
     role: "Mobile robot (turtlesim)",
     async position() { pose ??= await ros.once(...POSE); return { x: pose.x, y: pose.y }; },
     reachable: (p) => p.x >= 0.5 && p.x <= 10.5 && p.y >= 0.5 && p.y <= 10.5,
-    async drive(goal, progress, moved = () => {}, timeoutMs = 90_000) {
+    async drive(goal, progress, moved = () => {}, signal, timeoutMs = 90_000) {
       pose ??= await ros.once(...POSE);
       const path = trace();
       const start = Date.now();
@@ -72,6 +72,7 @@ function turtlesim(ros) {
         const dist = Math.hypot(dx, dy);
         path.add(pose.x, pose.y);
         if (dist < 0.08) { moved({ x: +pose.x.toFixed(2), y: +pose.y.toFixed(2) }); break; }
+        if (signal?.aborted) { twist(0, 0); throw new Error("the job was called off"); }
         if (Date.now() - start > timeoutMs) { twist(0, 0); throw new Error(`did not reach ${goal.name} in time`); }
         const err = angle(Math.atan2(dy, dx) - pose.theta);
         twist(Math.abs(err) > 0.35 ? 0 : Math.min(2, 1.5 * dist), Math.max(-3, Math.min(3, 5 * err)));
@@ -97,7 +98,7 @@ function nav2(ros) {
     role: "Mobile robot (ROS 2, Nav2)",
     async position() { const p = await here(); return { x: p.position.x, y: p.position.y }; },
     reachable: () => true, // Nav2 refuses goals it cannot plan to, and the job fails then.
-    async drive(goal, progress, moved = () => {}) {
+    async drive(goal, progress, moved = () => {}, signal) {
       const path = trace();
       const start = Date.now();
       const follow = setInterval(() => { if (odom) path.add(odom.pose.pose.position.x, odom.pose.pose.position.y); }, 500);
@@ -116,7 +117,7 @@ function nav2(ros) {
             if (odom) moved({ x: +odom.pose.pose.position.x.toFixed(2), y: +odom.pose.pose.position.y.toFixed(2) });
             progress(`${(+fb.distance_remaining).toFixed(2)} m to ${goal.name}, ${fb.number_of_recoveries ?? 0} recoveries`);
           }
-        });
+        }, { signal }); // called off: Nav2 cancels the goal and brings the robot to a stop itself
         // GoalStatus: 4 succeeded, 5 canceled, 6 aborted.
         if (!result.ok || (result.status !== undefined && result.status !== 4)) throw new Error(`Nav2 did not reach ${goal.name} (status ${result.status})`);
       } finally {
@@ -157,12 +158,12 @@ export async function start() {
       if (!goal || !robot.reachable(goal)) return null;
       return quote(task, await robot.position(), goal, rates);
     },
-    async work(task, progress, room) {
+    async work(task, progress, room, signal) {
       room.onMessage(({ kind, body }) => { if (kind === "instruction") { progress(`asked: ${body.text}`); room.send("note", { text: "Received. This robot finishes the trip it is on; it cannot change course from here." }); } });
       const goal = where(task.title, places);
       if (!goal) throw new Error("the title names no place this robot knows");
       progress(`driving to ${goal.name} (${goal.x}, ${goal.y})`);
-      const { at, path, seconds } = await robot.drive(goal, progress, room.location);
+      const { at, path, seconds } = await robot.drive(goal, progress, room.location, signal);
       return {
         summary: `Reached ${goal.name}: ${task.title}`,
         telemetry: `ros2 ${MODE}, ${path.distance().toFixed(2)} m in ${seconds.toFixed(1)} s, ended at (${at.x.toFixed(2)}, ${at.y.toFixed(2)}), ${path.count} poses`,

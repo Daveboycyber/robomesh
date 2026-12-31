@@ -102,8 +102,11 @@ function agentClient({ card, url, v1, headers, fetchImpl }) {
       return normal(v1 ? { task: await rpc("GetTask", { id }) } : await rpc("tasks/get", { id }));
     },
 
+    /** Ask it to stop a task. Agents may refuse. */
+    cancel: (id) => rpc(v1 ? "CancelTask" : "tasks/cancel", { id }),
+
     /** Wait for a task to finish. Throws if it fails, is refused, or needs a person. */
-    async finish(first, { everyMs = 2000, timeoutMs = 15 * 60_000, onState } = {}) {
+    async finish(first, { everyMs = 2000, timeoutMs = 15 * 60_000, onState, signal } = {}) {
       let current = first;
       const until = Date.now() + timeoutMs;
       let last = "";
@@ -111,6 +114,7 @@ function agentClient({ card, url, v1, headers, fetchImpl }) {
         if (current.kind === "message") return current;
         if (current.state !== last) { last = current.state; onState?.(current); }
         if (TERMINAL.has(current.state) || STUCK.has(current.state)) break;
+        if (signal?.aborted) { await this.cancel(current.id).catch(() => {}); throw new Error("the job was called off"); }
         if (Date.now() > until) throw new Error(`${card.name} took too long`);
         await new Promise((done) => setTimeout(done, everyMs));
         current = await this.get(current.id);

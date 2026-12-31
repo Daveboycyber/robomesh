@@ -1,3 +1,5 @@
+import type { Auto, Cancel } from "../protocol/types.js";
+
 export interface SharedAgent {
   id: string; name: string; maker: string; role: string; capabilities: string[];
   keyHash: string; seen: number;
@@ -73,6 +75,13 @@ export interface SharedTask {
    */
   parentId?: string | null;
   delegatedBy?: string | null;
+  /** RoboMesh picks the robot and watches over the job. Null: the operator does it all */
+  auto?: Auto | null;
+  /** Robots that were taken off this job */
+  cancels?: Cancel[];
+  /** Money was held when its robot was replaced, so it was refunded and the job posted again as this one */
+  repostAs?: string | null;
+  reposted?: boolean;
   keyHash: string; created: number; updated: number;
 }
 

@@ -104,3 +104,5 @@ export class MeshKey {
 /** The lines an award signature covers, in this order. */
 export const awardLines = (taskId: string, agentId: string, amount: number, at: number) =>
   ["robomesh/1 award", taskId, agentId, amount.toFixed(2), at];
+/** The lines a cancel covers: this agent is off this job. */
+export const cancelLines = (taskId: string, agentId: string, at: number) => ["robomesh/1 cancel", taskId, agentId, at];

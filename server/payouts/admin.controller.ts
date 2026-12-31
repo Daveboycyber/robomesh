@@ -26,7 +26,7 @@ function guardWith(name: "ADMIN_TOKEN" | "CRON_SECRET") {
   return SecretGuard;
 }
 const AdminGuard = guardWith("ADMIN_TOKEN");
-const CronGuard = guardWith("CRON_SECRET");
+export const CronGuard = guardWith("CRON_SECRET");
 
 /** For RoboMesh itself, with ADMIN_TOKEN: payouts, disputes nobody could settle, verified makers. */
 @Controller("admin")

@@ -11,14 +11,16 @@ type Way = "connect" | "open" | "manual";
 interface Props {
   agents: Agent[];
   onAdd: (agent: NewAgent) => void;
+  /** Show the ways to add one straight away */
+  open?: boolean;
 }
 
 const README = `${DOCS}/connect/web-address`;
 
 const SHARED = `${DOCS}/connect/shared-mesh`;
 
-export function AddAgent({ agents, onAdd }: Props) {
-  const [way, setWay] = useState<Way | null>(null);
+export function AddAgent({ agents, onAdd, open }: Props) {
+  const [way, setWay] = useState<Way | null>(open ? "connect" : null);
   const add = (agent: NewAgent) => { onAdd(agent); setWay(null); };
   const ways: [Way, string][] = [["connect", "Connect yours"], ["open", "Open-source"], ["manual", "Simulate one"]];
 
