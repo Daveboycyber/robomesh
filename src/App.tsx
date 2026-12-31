@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { BetaBar } from "@/brand/BetaBar";
 import { Logo } from "@/brand/Logo";
 import { AddAgent, type NewAgent } from "@/components/AddAgent";
-import { ActivityPage } from "@/components/ActivityPage";
+import { ActivityDetail, ActivityPage, ActivitySide } from "@/components/ActivityPage";
 import { ClaimAgent } from "@/components/ClaimAgent";
 import { Ledger } from "@/components/Ledger";
 import { Home } from "@/components/Home";
@@ -456,6 +456,7 @@ export default function App() {
   const job = view === "jobs" || view === "messages" ? tasks.find((t) => t.id === id) : undefined;
   const robot = view === "robots" ? agents.find((a) => a.id === id) : undefined;
   const robotOnMap = view === "map" ? agents.find((a) => a.id === id) : undefined;
+  const event = view === "activity" && id ? events.find((h) => h.id === id) : undefined;
   const missing = <p className="empty">This is not here any more. It may have been removed, or belong to another browser.</p>;
   const roomsOff = service === "checking" ? "Checking whether encrypted rooms are on." : "Encrypted rooms are not switched on for this server yet. Jobs work without them.";
 
@@ -548,10 +549,13 @@ export default function App() {
           <p className="foot">Only you and the robots on a job can read its messages. RoboMesh cannot.</p>
         </>
       );
-      case "activity": return (
-        <ActivityPage items={events} finished={rows.filter((r) => r.group === "done")}
-          busy={agents.flatMap((agent) => { const now = agent.status === "working" ? doingNow(agent, tasks, said) : null; return now ? [{ agent, now }] : []; })} />
-      );
+      case "activity": {
+        const its = event && tasks.find((t) => t.id === event.taskId), row = event && rows.find((r) => r.task.id === event.taskId);
+        if (id) return event && its && row ? <ActivityDetail event={event} items={events} task={its} row={row} agents={agents} ledger={ledger} />
+          : <><Head title="Activity" back={{ href: link("activity"), label: "Activity" }} />{missing}</>;
+        return <ActivityPage items={events} tasks={tasks} agents={agents}
+          busy={agents.flatMap((agent) => { const now = agent.status === "working" ? doingNow(agent, tasks, said) : null; return now ? [{ agent, now }] : []; })} />;
+      }
       case "knowledge": return (
         <>
           <Head title="Shared knowledge" />
@@ -695,9 +699,10 @@ export default function App() {
         ) : null}
       </div>
 
-      <div className={`board${view === "map" ? " on-map" : ""}`}>
-        <Sidebar view={view} id={id} counts={counts} inside={inside} onGo={() => setMenu(false)} />
-        <main className={view === "activity" ? "stack" : view === "map" ? "" : "panel"} key={view === "map" ? view : `${view}/${id ?? ""}`}>{screen()}</main>
+      <div className={`board${event ? " two" : ""}`}>
+        <Sidebar view={view} id={id} counts={counts} inside={inside} small={!!event} onGo={() => setMenu(false)} />
+        {event ? <ActivitySide event={event} items={events} tasks={tasks} /> : null}
+        <main className={view === "map" ? "" : "panel"} key={view === "map" ? view : `${view}/${id ?? ""}`}>{screen()}</main>
         {view === "new" || (view === "messages" && id) ? null : <Command tasks={tasks} agents={agents} offer={settings.offer} shared={sharing && online} onPost={sendQuick} />}
       </div>
 

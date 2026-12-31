@@ -5,7 +5,7 @@ import type { Operator } from "@/types";
 import { Icon, type IconName } from "./Icon";
 
 /** A button that opens a small panel under it. Closes on Escape, on a click outside, and once something in it is chosen. */
-function Pop({ label, button, className = "", children }: { label: string; button: ReactNode; className?: string; children: ReactNode }) {
+export function Pop({ label, button, className = "", children }: { label: string; button: ReactNode; className?: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null), opener = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -19,7 +19,7 @@ function Pop({ label, button, className = "", children }: { label: string; butto
   return (
     <div className={`pop ${className}`} ref={root}>
       <button type="button" className="pop-open" ref={opener} aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)}>{button}</button>
-      {open ? <div className="pop-body" role="group" aria-label={label} onClick={(e) => { if ((e.target as Element).closest("a")) setOpen(false); }}>{children}</div> : null}
+      {open ? <div className="pop-body" role="group" aria-label={label} onClick={(e) => { if ((e.target as Element).closest("a, [data-close]")) setOpen(false); }}>{children}</div> : null}
     </div>
   );
 }

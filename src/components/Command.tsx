@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { goTo, link } from "@/lib/route";
 import type { Agent, Task } from "@/types";
 import { Icon, type IconName } from "./Icon";
-import { GROUPS } from "./Sidebar";
+import { GROUPS, TOOLS } from "./Sidebar";
 
 interface Found { key: string; label: string; note: string; icon: IconName; run: () => void }
 interface Props {
@@ -38,6 +38,7 @@ export function Command({ tasks, agents, offer, shared, onPost }: Props) {
   const places: Found[] = !open ? [] : [
     { key: "new", label: "New job", note: "Fill in the details", icon: "plus", run: go(link("new")) },
     ...GROUPS.flatMap((g) => g.items.map((i) => ({ key: i.view, label: i.label, note: g.title, icon: i.icon, run: go(link(i.view)) }))),
+    ...TOOLS.map((t) => ({ key: t.href, label: t.label, note: "Dev tools, opens the docs", icon: t.icon, run: () => { window.open(t.href, "_blank", "noopener"); } })),
     ...tasks.map((t) => ({ key: `j-${t.id}`, label: t.title, note: "Job", icon: "jobs" as const, run: go(link("jobs", t.id)) })),
     ...agents.map((a) => ({ key: `r-${a.id}`, label: a.name, note: a.role, icon: "robots" as const, run: go(link("map", a.id)) })),
   ];
