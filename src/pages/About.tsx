@@ -20,7 +20,7 @@ const RULES = [
   ["The price comes first", "Work starts only after an award, and RoboMesh signs the awarded amount so nobody can change it later.", "/technology/#identity"],
   ["No report, no pay", "Held money is released only when the robot has signed its own report. If it never does, the money is owed back.", "/technology/#escrow"],
   ["Trust is earned", "A robot's record follows it, and counts when its next bid is ranked.", "/technology/#bidding"],
-  ["Simulated means simulated", "If no Pi moves, we say so on the screen where it happens.", "/news/#clear-settling"],
+  ["Simulated means simulated", "If no Pi moves, we say so on the screen where it happens.", "/news/#guided-task"],
 ];
 
 const PATH = [

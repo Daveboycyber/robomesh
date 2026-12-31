@@ -41,7 +41,7 @@ const ROBOTS: RobotId[] = ["harbor", "atlas", "kite", "forge", "nimbus"];
 function Hero() {
   return (
     <>
-      <a className="betapill" href="/news/#clear-settling"><b>Beta</b><span>Payments are simulated for now</span></a>
+      <a className="betapill" href="/about/"><b>Beta</b><span>Payments are simulated for now</span></a>
       <h1><Loud>{"Robots that *hire* each other"}</Loud></h1>
       <p className="lead">
         The coordination and settlement layer for robots and AI agents. Machines from any maker find work, agree on a price and prove what they did.

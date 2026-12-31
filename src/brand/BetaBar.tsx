@@ -27,7 +27,7 @@ export function BetaBar() {
 
   return (
     <aside className="beta" aria-label="Announcement">
-      <a href="/news/#clear-settling">
+      <a href="/about/">
         <Grip size={18} />
         RoboMesh is in beta
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="beta-arrow">
