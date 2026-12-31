@@ -39,16 +39,21 @@ export function withStatus(agents: Agent[], tasks: Task[]): Agent[] {
 
 /** Decides its own prices, rather than being simulated here. */
 export const isLive = (a: Agent) => !!(a.endpoint || a.shared);
-const canAnswer = (a: Agent) => a.status === "idle" || a.status === "negotiating";
+export const canAnswer = (a: Agent) => a.status === "idle" || a.status === "negotiating";
 
-/** Ask up to three agents for a price, free ones first. Busy and offline agents will not answer. */
-function invite(task: Task, agents: Agent[], now: number): Pick<Task, "waiting" | "waitUntil"> {
-  const need = task.needs;
-  const pool = agents
-    .filter((a) => a.id !== task.requesterId && a.name !== task.requester)
-    .filter((a) => !need || a.capabilities.some((c) => c.toLowerCase().includes(need)))
+/** Who is asked for a price: every connected agent that can answer, and up to three others, free ones first. */
+export function asked(agents: Agent[], requester: { id?: string; name: string }, need = ""): Agent[] {
+  const q = need.trim().toLowerCase();
+  return agents
+    .filter((a) => a.id !== requester.id && a.name !== requester.name)
+    .filter((a) => !q || a.capabilities.some((c) => c.toLowerCase().includes(q)))
     .sort((a, b) => Number(canAnswer(b)) - Number(canAnswer(a)))
     .filter((a, _, all) => (a.shared ? canAnswer(a) : all.filter((x) => !x.shared).indexOf(a) < 3));
+}
+
+/** Busy and offline agents are asked too, but will not answer. */
+function invite(task: Task, agents: Agent[], now: number): Pick<Task, "waiting" | "waitUntil"> {
+  const pool = asked(agents, { id: task.requesterId, name: task.requester }, task.needs);
   return {
     waiting: pool.map((a, i) => ({
       agentId: a.id,

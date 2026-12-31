@@ -19,8 +19,7 @@ import { PhoneTabs, Sidebar, type Inside } from "@/components/Sidebar";
 import { Account, Bell, type Todo } from "@/components/TopMenus";
 import { Head } from "@/components/Table";
 import { Usage } from "@/components/Usage";
-import { ContextPanel } from "@/components/ContextPanel";
-import { LearningPanel } from "@/components/LearningPanel";
+import { Knowledge } from "@/components/Knowledge";
 import { withConnected } from "@/data/connected";
 import { openMachines } from "@/data/openMachines";
 import { seedAgents, seedLedger, seedTasks } from "@/data/seed";
@@ -465,26 +464,21 @@ export default function App() {
       case "new": return (
         <>
           <Head title="New job" back={{ href: link("jobs"), label: "Jobs" }} />
-          <div className="body-pad post">
-            <ol className="how">
-              <li><b>1</b>Say what you need</li><li><b>2</b>Choose a robot</li><li><b>3</b>Check the work</li><li><b>4</b>Pay</li>
-            </ol>
-            <TaskForm
-              agents={agents}
-              requester={selected}
-              onRequester={setSelectedId}
-              need={capabilityFilter}
-              onNeed={setCapabilityFilter}
-              blocked={settings.paused ? "New work is paused. Turn it back on in Settings." : blocked}
-              offer={settings.offer}
-              overLimit={(price) => overLimit(settings, price, tasks)}
-              shared={sharing && online}
-              auto={autoPick?.ready && sharing && online ? { signedIn: !!operator, busy: authBusy || !!payment, onSignIn: () => void signIn() } : null}
-              onSubmit={(title, amount, picking) => {
-                go("jobs", send(title, amount, selected, need, picking).id);
-              }}
-            />
-          </div>
+          <TaskForm
+            agents={agents}
+            requester={selected}
+            onRequester={setSelectedId}
+            need={capabilityFilter}
+            onNeed={setCapabilityFilter}
+            blocked={settings.paused ? "New work is paused. Turn it back on in Settings." : blocked}
+            offer={settings.offer}
+            overLimit={(price) => overLimit(settings, price, tasks)}
+            shared={sharing && online}
+            auto={autoPick?.ready && sharing && online ? { signedIn: !!operator, busy: authBusy || !!payment, onSignIn: () => void signIn() } : null}
+            onSubmit={(title, amount, picking) => {
+              go("jobs", send(title, amount, selected, need, picking).id);
+            }}
+          />
         </>
       );
       case "robots": {
@@ -557,13 +551,7 @@ export default function App() {
           busy={agents.flatMap((agent) => { const now = agent.status === "working" ? doingNow(agent, tasks, said) : null; return now ? [{ agent, now }] : []; })} />;
       }
       case "knowledge": return (
-        <>
-          <Head title="Shared knowledge" />
-          <div className="body-pad">
-            <ContextPanel places={shared.places} observations={shared.observations} simulated={simulated} nameOf={nameOf} />
-            <LearningPanel samples={shared.learning} simulated={simulated.learning} nameOf={nameOf} />
-          </div>
-        </>
+        <Knowledge real={{ places: shared.places, observations: shared.observations, learning: shared.learning }} simulated={simulated} agents={agents} onPractise={practise} />
       );
       case "payments": return (
         <>

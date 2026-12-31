@@ -13,7 +13,7 @@ import { Filters } from "./Table";
 type Show = "all" | "live" | "free" | "busy" | "off";
 const DOING: Record<Agent["status"], string> = { idle: "Free", negotiating: "Naming a price", working: "On a job", offline: "Switched off" };
 export const doing = (a: Agent) => (a.shared && a.status === "offline" ? "Not connected" : DOING[a.status]);
-const DOT: Record<Agent["status"], "on" | "hot" | "off"> = { idle: "on", negotiating: "hot", working: "hot", offline: "off" };
+export const DOT: Record<Agent["status"], "on" | "hot" | "off"> = { idle: "on", negotiating: "hot", working: "hot", offline: "off" };
 const IN: Record<Show, (a: Agent) => boolean> = {
   all: () => true, live: isLive, free: (a) => a.status === "idle", busy: (a) => a.status === "working" || a.status === "negotiating", off: (a) => a.status === "offline",
 };
