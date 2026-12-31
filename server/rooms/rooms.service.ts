@@ -194,6 +194,13 @@ export class RoomsService {
     }
   }
 
+  /** The robot was replaced: close the room it was in. The next one opens with new keys and a new pairing. */
+  async endOld(taskId: string, awardAt: number | null): Promise<void> {
+    if (!this.ready) return;
+    const room = await this.read(taskId);
+    if (room && room.awardAt !== awardAt) await this.drop(room);
+  }
+
   private async drop(room: RoomRecord) {
     if (!room.stream) return;
     await this.relay.remove(room.id);

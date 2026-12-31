@@ -8,8 +8,10 @@
  *   await runAgent({
  *     card: { name, maker, role, capabilities },
  *     price: async (task) => 0.8 or null,                  // what to charge, or null to leave it
- *     work: async (task, progress, room) => ({ summary, telemetry, outputHash }),
+ *     work: async (task, progress, room, signal) => ({ summary, telemetry, outputHash }),
  *                                                          // room: see job-room.mjs. progress also goes there
+ *                                                          // signal: aborted when RoboMesh took the job away. The
+ *                                                          // machine decides itself how to stop safely
  *     answer: async (task) => ({ accept, note }),          // optional: disputes
  *   });
  */
@@ -72,17 +74,26 @@ export async function readContext(client) {
   return { places: mesh.places ?? [], observations: mesh.observations ?? [], learning: mesh.learning ?? [] };
 }
 
+function signedByMesh(lines, sig, meshKey) {
+  try {
+    const key = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: meshKey }, format: "jwk" });
+    return verify(null, Buffer.from(lines.join("\n")), key, Buffer.from(sig, "base64url"));
+  } catch {
+    return false;
+  }
+}
+
 /** An award signed by RoboMesh really came from it. With no mesh key there is nothing to check. */
 export function awardIsGenuine(task, agentId, meshKey) {
   if (!meshKey) return true;
   if (!task.award?.sig || typeof task.award.at !== "number") return false;
-  const lines = ["robomesh/1 award", task.id, agentId, task.award.amount.toFixed(2), task.award.at].join("\n");
-  try {
-    const key = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: meshKey }, format: "jwk" });
-    return verify(null, Buffer.from(lines), key, Buffer.from(task.award.sig, "base64url"));
-  } catch {
-    return false;
-  }
+  return signedByMesh(["robomesh/1 award", task.id, agentId, task.award.amount.toFixed(2), task.award.at], task.award.sig, meshKey);
+}
+
+/** The same for a cancel, which must also be newer than the award it ends. */
+export function cancelIsGenuine(cancel, agentId, awardAt, meshKey) {
+  if (typeof cancel.at !== "number" || cancel.at < (awardAt ?? 0)) return false;
+  return !meshKey || (!!cancel.sig && signedByMesh(["robomesh/1 cancel", cancel.taskId, agentId, cancel.at], cancel.sig, meshKey));
 }
 
 /** Fit a report into what the mesh accepts: one line each, within its lengths. */
@@ -126,11 +137,19 @@ export async function runAgent({
   signal?.addEventListener("abort", () => void stop());
 
   let busy = null; // the task id being worked on
+  let current = null; // the same job: when it was awarded, and how to call it off
   const failed = new Set(); // jobs this machine could not do: never retried or bid on again
   const answered = new Set();
 
   async function look() {
-    const { open, jobs, disputes, meshKey } = await mesh.call("GET", "/agents/me");
+    const { open, jobs, disputes, cancelled = [], meshKey } = await mesh.call("GET", "/agents/me");
+    // The job was given to someone else, perhaps while this machine had no connection.
+    const off = busy && !current.stop.signal.aborted && cancelled.find((c) => c.taskId === busy);
+    if (off && cancelIsGenuine(off, me, current.awardAt, meshKey)) {
+      failed.add(busy);
+      log(`RoboMesh took "${off.title}" back: stopping`);
+      current.stop.abort();
+    }
     if (!busy) {
       for (const task of open) {
         const mine = task.bids.find((b) => b.agentId === me);
@@ -151,20 +170,24 @@ export async function runAgent({
         log(`ignoring "${job.title}": the award is not signed by RoboMesh`);
       } else {
         busy = job.id;
+        const stop = new AbortController();
+        current = { awardAt: job.award.at, stop };
         log(`won "${job.title}" for ${job.award.amount} Pi${job.escrow ? ", money already held" : ""}`);
         void (async () => {
           const room = await jobRoom({ mesh, task: job, privateKey, folder: roomFolder(keyFile), log });
           rooms.add(room);
           try {
-            const report = fitReport(await work(job, (text) => { log(`  ${text}`); room.status(text); }, room));
+            const report = fitReport(await work(job, (text) => { log(`  ${text}`); room.status(text); }, room, stop.signal));
             // Leave first: once the job is reported its room is closed, and the last messages would be lost.
             await room.leave();
+            if (stop.signal.aborted) return;
             await mesh.call("POST", "/work", { taskId: job.id, ...report });
             log(`reported "${job.title}": ${report.summary}`);
           } catch (error) {
             // Give the job back: it opens again for others, or the operator gets held money back.
             failed.add(job.id);
             await room.leave();
+            if (stop.signal.aborted) return log(`stopped "${job.title}"`);
             const reason = `Could not do it: ${error.message}`.replace(/\s+/g, " ").slice(0, 160);
             await mesh.call("POST", "/failures", { taskId: job.id, reason })
               .then(() => log(`gave "${job.title}" back: ${error.message}`))

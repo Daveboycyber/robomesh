@@ -4,6 +4,9 @@
  */
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { MeshService } from "../../server/mesh/mesh.service.ts";
+import { PriceEngine } from "../../server/protocol/price.ts";
+import { ProtocolService } from "../../server/protocol/protocol.service.ts";
 import { bodies, joined, paired, until, world } from "./harness.mjs";
 
 let w;
@@ -126,4 +129,37 @@ test("the same robot and operator stay paired for the next job", async () => {
   await Promise.all([joined(a2), joined(op2)]);
   assert.equal(op2.view().privateBlocked, null);
   assert.equal(a2.view().privateBlocked, null);
+});
+
+test("a robot RoboMesh replaced loses its room, and the backup pairs in a new one", async () => {
+  process.env.AUTO_PICK = "true";
+  w.app.get(PriceEngine).refresh = async () => null; // no outside calls from a test
+  const mesh = w.app.get(MeshService), protocol = w.app.get(ProtocolService);
+  const [first, backup] = [await w.robot("First"), await w.robot("Backup")];
+  const { task, taskKey } = await w.call("POST", "/tasks", { title: "Inspect rack 9", requester: "Ada", offer: 1 });
+  const job = { id: task.id, key: taskKey };
+  await mesh.pickForMe(job.id, "u-op", { key: job.key });
+  const give = async (r) => {
+    await r.mesh.call("POST", "/bids", { taskId: job.id, amount: 0.3, eta: "5 min" });
+    await mesh.changeTask(job.id, (t) => ({ ...t, auto: { ...t.auto, pick: { agentId: r.id, name: r.name, amount: 0.3, usd: 0.3, at: Date.now(), until: Date.now() + 60_000 } } }));
+    await w.call("POST", `/tasks/${job.id}`, { action: "approve", agentId: r.id, amount: 0.3 }, job.key);
+  };
+  await give(first);
+  const old = w.join(first, job.id), op = w.operator(job);
+  await paired(op, old);
+  const { room } = op.view();
+
+  await mesh.changeTask(job.id, (t) => ({ ...t, auto: { ...t.auto, stalled: { reason: "offline", at: Date.now() } } }));
+  await w.call("POST", `/tasks/${job.id}`, { action: "safe" }, job.key);
+  assert.equal((await protocol.tick()).failed, 0);
+  assert.ok(!(await w.streams()).some((s) => s.includes(room)), "the relay no longer has the old room");
+  await assert.rejects(() => first.mesh.call("POST", `/rooms/${job.id}/robot`, { natsKey: "U".padEnd(56, "A") }));
+
+  await give(backup);
+  const next = w.join(backup, job.id);
+  await until("the operator is in a new room", () => op.view()?.room && op.view().room !== room);
+  await joined(next);
+  assert.equal(next.view().room, op.view().room);
+  assert.ok(!op.view().members.some((m) => m.id === first.id));
+  assert.throws(() => next.send("location", {}), { code: "not-paired" }, "the backup pairs for itself");
 });

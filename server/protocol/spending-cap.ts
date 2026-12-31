@@ -1,4 +1,6 @@
-import type { SpendingCapConfig } from './types.ts';
+import { randomBytes } from "node:crypto";
+import { Store } from "../store/store.js";
+import type { Reservation, SpendingCapConfig } from "./types.js";
 
 export const DEFAULT_SPENDING_CAPS: SpendingCapConfig = {
   maxPerTaskUsd: 50,
@@ -9,79 +11,65 @@ export const DEFAULT_SPENDING_CAPS: SpendingCapConfig = {
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 
-export interface CapCheckResult {
-  allowed: boolean;
-  reason?: string;
-}
+export type CapCheckResult = { allowed: true; spend: Reservation } | { allowed: false; reason: string };
 
-interface SpendEntry {
-  amount: number;
-  ts: number;
-}
+/** `units` are whole millionths of a dollar, so that adding them up is exact. */
+interface SpendEntry { id: string; units: number; ts: number }
+
+class OverCap extends Error {}
+const units = (usd: number) => Math.round(usd * 1e6);
+const operatorKey = (operator: string) => `spend:operator:${operator}`;
+const robotKey = (agentId: string) => `spend:robot:${agentId}`;
 
 /**
- * Hard Spending Cap Guard with sliding 1h/24h windows, atomic reserve,
- * and refund release.
+ * Hard limits on what is spent without a person choosing: per job, per operator in any hour, and
+ * per robot in any day. Kept in the store, so every copy of the server counts the same money.
  */
 export class SpendingCapGuard {
-  private readonly operatorHourly = new Map<string, SpendEntry[]>();
-  private readonly robotDaily = new Map<string, SpendEntry[]>();
-  private readonly caps: SpendingCapConfig;
+  constructor(private readonly store: Store, private readonly caps: SpendingCapConfig = DEFAULT_SPENDING_CAPS) {}
 
-  constructor(caps: SpendingCapConfig = DEFAULT_SPENDING_CAPS) {
-    this.caps = caps;
+  /** Check and set aside in one step. A refused amount is never counted. */
+  async reserve(operator: string, agentId: string, amountUsd: number, nowMs = Date.now()): Promise<CapCheckResult> {
+    if (!Number.isFinite(amountUsd) || units(amountUsd) <= 0) return { allowed: false, reason: "Amount must be positive" };
+    if (units(amountUsd) > units(this.caps.maxPerTaskUsd)) return { allowed: false, reason: `Over the $${this.caps.maxPerTaskUsd} limit for one job` };
+    const spend: Reservation = { id: randomBytes(8).toString("hex"), operator, agentId };
+    const entry: SpendEntry = { id: spend.id, units: units(amountUsd), ts: nowMs };
+    try {
+      await this.add(operatorKey(operator), HOUR_MS, this.caps.maxPerHourUsd, entry, `Over the $${this.caps.maxPerHourUsd} limit for one hour`);
+      await this.add(robotKey(agentId), DAY_MS, this.caps.maxPerRobotDayUsd, entry, `Over the $${this.caps.maxPerRobotDayUsd} a day limit for this robot`);
+    } catch (error) {
+      // Refused, or the store failed half way. Anything left behind only makes the limit stricter.
+      await this.drop(operatorKey(operator), HOUR_MS, spend.id).catch(() => undefined);
+      if (error instanceof OverCap) return { allowed: false, reason: error.message };
+      throw error;
+    }
+    return { allowed: true, spend };
   }
 
-  private prune(entries: SpendEntry[], windowMs: number, nowMs: number): SpendEntry[] {
-    return entries.filter((e) => nowMs - e.ts < windowMs);
+  /** Free exactly this reservation. Doing it again, or after it has aged out, changes nothing. */
+  async release({ id, operator, agentId }: Reservation): Promise<void> {
+    await this.drop(operatorKey(operator), HOUR_MS, id);
+    await this.drop(robotKey(agentId), DAY_MS, id);
   }
 
-  private sum(entries: SpendEntry[]): number {
-    return entries.reduce((acc, e) => acc + e.amount, 0);
+  /** The operator approved: the hour and the day count from now, not from when the robot was picked. */
+  async confirm({ id, operator, agentId }: Reservation, nowMs = Date.now()): Promise<void> {
+    for (const [key, windowMs] of [[operatorKey(operator), HOUR_MS], [robotKey(agentId), DAY_MS]] as const) {
+      await this.change(key, windowMs, (list) => list.map((e) => (e.id === id ? { ...e, ts: nowMs } : e)));
+    }
   }
 
-  reserve(operatorId: string, robotId: string, amountUsd: number, nowMs = Date.now()): CapCheckResult {
-    if (!Number.isFinite(amountUsd) || amountUsd <= 0) {
-      return { allowed: false, reason: 'Amount must be positive' };
-    }
-    if (amountUsd > this.caps.maxPerTaskUsd) {
-      return { allowed: false, reason: `Exceeds per-task cap ($${this.caps.maxPerTaskUsd})` };
-    }
-
-    const opEntries = this.prune(this.operatorHourly.get(operatorId) ?? [], HOUR_MS, nowMs);
-    if (this.sum(opEntries) + amountUsd > this.caps.maxPerHourUsd) {
-      return { allowed: false, reason: `Exceeds operator hourly cap ($${this.caps.maxPerHourUsd})` };
-    }
-
-    const robEntries = this.prune(this.robotDaily.get(robotId) ?? [], DAY_MS, nowMs);
-    if (this.sum(robEntries) + amountUsd > this.caps.maxPerRobotDayUsd) {
-      return { allowed: false, reason: `Exceeds robot daily cap ($${this.caps.maxPerRobotDayUsd})` };
-    }
-
-    opEntries.push({ amount: amountUsd, ts: nowMs });
-    robEntries.push({ amount: amountUsd, ts: nowMs });
-    this.operatorHourly.set(operatorId, opEntries);
-    this.robotDaily.set(robotId, robEntries);
-    return { allowed: true };
+  private add(key: string, windowMs: number, capUsd: number, entry: SpendEntry, reason: string) {
+    return this.change(key, windowMs, (list) => {
+      const live = list.filter((e) => entry.ts - e.ts < windowMs);
+      if (live.reduce((sum, e) => sum + e.units, entry.units) > units(capUsd)) throw new OverCap(reason);
+      return [...live, entry];
+    });
   }
-
-  release(operatorId: string, robotId: string, amountUsd: number): void {
-    const deduct = (map: Map<string, SpendEntry[]>, key: string) => {
-      const list = map.get(key);
-      if (!list) return;
-      let rem = amountUsd;
-      for (let i = list.length - 1; i >= 0 && rem > 0; i--) {
-        if (list[i].amount <= rem) {
-          rem -= list[i].amount;
-          list.splice(i, 1);
-        } else {
-          list[i].amount -= rem;
-          rem = 0;
-        }
-      }
-      map.set(key, list);
-    };
-    deduct(this.operatorHourly, operatorId);
-    deduct(this.robotDaily, robotId);
+  private drop(key: string, windowMs: number, id: string) {
+    return this.change(key, windowMs, (list) => list.filter((e) => e.id !== id));
+  }
+  private change(key: string, windowMs: number, change: (list: SpendEntry[]) => SpendEntry[]) {
+    return this.store.upsert<SpendEntry[]>(key, (2 * windowMs) / 1000, () => [], change);
   }
 }
