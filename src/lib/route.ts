@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 
-export const VIEWS = ["jobs", "new", "robots", "map", "messages", "activity", "knowledge", "payments", "usage", "settings"] as const;
+export const VIEWS = ["map", "jobs", "new", "robots", "messages", "activity", "knowledge", "payments", "usage", "settings"] as const;
 export type View = (typeof VIEWS)[number];
 export interface Route { view: View; id: string | null }
 
@@ -11,7 +11,7 @@ export const link = (view: View, id?: string) => `${BASE}${view}${id ? `/${encod
 
 export function readRoute(path: string): Route {
   const [view, id] = path.replace(/^\/app\/?/, "").split("/");
-  if (!VIEWS.includes(view as View)) return { view: "jobs", id: null };
+  if (!VIEWS.includes(view as View)) return { view: "map", id: null };
   try { return { view: view as View, id: id ? decodeURIComponent(id) : null }; } catch { return { view: view as View, id: null }; }
 }
 
@@ -33,8 +33,14 @@ export function useRoute(): [Route, (view: View, id?: string) => void] {
       const next = readRoute(at);
       // Going back, draw it at once, so that the browser can return to where you were on the page
       if (back) return flushSync(() => setRoute(next));
-      setRoute(next);
-      window.scrollTo({ top: 0, behavior: "instant" });
+      const draw = () => { setRoute(next); window.scrollTo({ top: 0, behavior: "instant" }); };
+      if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return draw();
+      // The old screen fades as the new one rises. The colours of the page change another way: see theme.ts
+      const root = document.documentElement;
+      root.classList.add("going");
+      const change = document.startViewTransition(() => flushSync(draw));
+      change.ready.catch(() => {}); // another one started first
+      void change.finished.finally(() => root.classList.remove("going"));
     };
     const moved = () => show(false), back = () => show(true);
     // Ordinary links work as links everywhere else: a new tab, copying the address, middle click

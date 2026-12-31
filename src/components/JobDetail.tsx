@@ -3,8 +3,10 @@ import { isLive, isOpen, MAX_ROUNDS, parsePi } from "@/lib/mesh";
 import type { Payment } from "@/lib/useSettlement";
 import type { Agent, Task } from "@/types";
 import type { SharedTask } from "@/lib/sharedMesh";
+import { AutoPanel } from "./AutoPanel";
 import { EscrowPanel } from "./EscrowPanel";
 import { PaymentFailure, PaymentPanel } from "./PaymentPanel";
+import { STEPS, stepOf } from "./Progress";
 import { SimulatedPay } from "./SimulatedPay";
 import { Kind } from "./Badges";
 import { guide } from "@/lib/guide";
@@ -44,10 +46,11 @@ interface Props {
   rooms: boolean;
   onRelease: (taskId: string) => void;
   onDispute: (taskId: string, reason: string, refund: number) => void;
+  /** RoboMesh can pick robots on this server right now */
+  autoReady: boolean;
+  onAuto: (taskId: string, step: "start" | "approve" | "decline" | "manual" | "safe") => void;
 }
 
-const STEPS = ["Choose", "Work", "Check", "Pay"];
-const stepOf = (t: Task) => (isOpen(t) ? 0 : t.status === "verified" ? (t.settlement ? 3 : 2) : t.status === "settled" || t.status === "refunded" ? 4 : 1);
 
 /** One job in full: where it is, what to decide, who works on it, and what happened. Give it the job's id as its key. */
 export function JobDetail({
@@ -74,6 +77,8 @@ export function JobDetail({
   rooms,
   onRelease,
   onDispute,
+  autoReady,
+  onAuto,
 }: Props) {
   const [countering, setCountering] = useState(false);
   const [counterValue, setCounterValue] = useState("");
@@ -112,7 +117,9 @@ export function JobDetail({
   // Each agent's last price, kept in view after the award
   const quotes = [...new Map(t.bids.map((b) => [b.agentId, b])).values()];
   const lastRound = t.round >= MAX_ROUNDS;
-  const next = guide(t, agents, t.shared ? held[t.shared.id] : undefined);
+  const there = t.shared ? held[t.shared.id] : undefined;
+  const watched = there?.status === "working" && !!there.auto;
+  const next = guide(t, agents, there);
 
   return (
     <div className={`job-body${next.yours ? " yours" : ""}`}>
@@ -137,6 +144,12 @@ export function JobDetail({
 
       {t.awardedTo && quotes.length > 1 ? (
         <p className="hint">Prices named: {quotes.map((b) => `${agentName(b.agentId)}${makerOf(b.agentId)} ${b.amount.toFixed(2)} Pi`).join(", ")}</p>
+      ) : null}
+
+      {there && (isOpen(t) || t.status === "working") ? (
+        <AutoPanel held={there} robotName={agentName(t.awardedTo ?? "")} canStart={autoReady && !there.parentId} signedIn={!!username}
+          onStart={() => onAuto(t.id, "start")} onApprove={() => onAuto(t.id, "approve")} onDecline={() => onAuto(t.id, "decline")}
+          onManual={() => onAuto(t.id, "manual")} onSafe={() => onAuto(t.id, "safe")} />
       ) : null}
 
       {isOpen(t) && (
@@ -251,7 +264,7 @@ export function JobDetail({
       ) : null}
       {t.status === "working" ? (
         <>
-          {gone ? (
+          {gone && watched ? null : gone ? (
             <>
               <div className="pay stuck" role="alert">
                 <p>

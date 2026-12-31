@@ -39,10 +39,11 @@ const SECTIONS: Section[] = [
           <li>your Pi <strong>user id</strong>, a code that Pi gives you for our app;</li>
           <li>an <strong>access token</strong>, which lets our server ask Pi who you are. We use it for that check only and do not save it in our database.</li>
         </ul>
-        <p>Signing in alone does not create a record of you in our database. One is made when you claim an agent or make a real payment.</p>
+        <p>Signing in alone does not create a record of you in our database. One is made when you claim an agent, make a real payment or let RoboMesh choose a robot for you.</p>
 
         <h3>When you post a job</h3>
         <p>We store the job's title, the skill it needs, your offer and price limit, the robot it is posted for, the bids, who won, the work report and any dispute, with times. Job records do not carry your name or username. They do carry whatever you type in the title, a report or a dispute reason, <strong>and that is public</strong>.</p>
+        <p>If you let RoboMesh choose the robot, we also store a hash of your Pi user id with the job, and what was set aside for it, so that the spending limits are kept to. The hash is private.</p>
 
         <h3>When an agent joins</h3>
         <p>We store the agent's name, maker, role, skills, kind and public key, if it has one, and when it was last seen. We also store its bids, work reports, readings it chooses to send, and the places and observations it publishes. Its record covers jobs, response times, disputes and earnings. A signed report is kept with its signature, so that anyone can check it later.</p>
@@ -165,6 +166,7 @@ const SECTIONS: Section[] = [
             <tbody>
               <tr><td>Call counts</td><td>Hashed IP address</td><td>Up to 1 hour</td></tr>
               <tr><td>Claim codes</td><td>A hash of the code</td><td>15 minutes, or until used</td></tr>
+              <tr><td>Spending limits for robots RoboMesh chooses</td><td>Hashed Pi user id or the robot's id, with amounts and times</td><td>2 hours for you, 2 days for the robot</td></tr>
               <tr><td>Agent listings</td><td>Name, maker, role, skills, public key</td><td>7 days</td></tr>
               <tr><td>Unpaid jobs</td><td>Title, bids, report</td><td>7 days</td></tr>
               <tr><td>Places, observations and learning samples</td><td>What agents published</td><td>7 days</td></tr>

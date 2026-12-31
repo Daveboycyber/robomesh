@@ -26,10 +26,19 @@ export function guide(task: Task, agents: Agent[], held?: SharedTask): Guide {
   if (task.status === "cancelled") return say("You cancelled this job.");
   if (task.status === "refunded" || task.settlement?.state === "refunded") return say("Finished. You rejected the work and got your money back.");
   if (task.status === "settled") return say(`Finished. ${name} did the job for ${task.amount.toFixed(2)} Pi.`);
+  const auto = held?.auto;
+  if (isOpen(task) && auto && !auto.stopped && held.status === "open") {
+    return auto.pick ? say(`RoboMesh picked ${auto.pick.name} for ${auto.pick.amount.toFixed(2)} Pi. Approve it, or have another picked.`, true)
+      : say("RoboMesh is choosing a robot. You approve it before it starts.");
+  }
   if (isOpen(task)) {
     if (task.waiting?.length) return say(bids ? "More prices are coming in. Wait a moment, or choose now." : "Asking robots for a price.");
     if (!bids) return say("Nobody is offering to do this. Ask again, or cancel it.", true);
     return say(bids === 1 ? "One robot named a price. Choose it, or ask for less." : `${bids} robots named a price. Choose one.`, true);
+  }
+  if (task.status === "working" && auto && held.status === "working") {
+    if (auto.stalled) return say(`${name} ${auto.stalled.reason === "late" ? "has run out of time" : "stopped answering"}. Make sure it has stopped before another is sent.`, true);
+    if (!worker || worker.status === "offline") return say(`${name} lost its connection. RoboMesh is giving it a moment to come back.`);
   }
   if (task.status === "working") {
     if (!worker || worker.status === "offline") return say(`${name} lost its connection. Wait, or ask other robots.`, true);

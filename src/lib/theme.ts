@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Theme } from "./settings";
 
-const PAGE = { light: "#f3eee1", dark: "#151310" };
-/** The floor of the 3D map. The robots are charcoal, so in the dark it is a middle tone they still stand out on. */
-export const FLOOR = { light: "#f3eee1", dark: "#a89f8c" };
+const PAGE = { light: "#0a0a0a", dark: "#0a0a0a" }; // the bar at the top is black in both
+/** The floor of the 3D map. */
+export const FLOOR = { light: "#fcf9f1", dark: "#1b1916" };
 
 /** Colours the page as the operator chose, and says which it is now. `app/index.html` does the same before the first paint. */
 export function useTheme(theme: Theme): "light" | "dark" {

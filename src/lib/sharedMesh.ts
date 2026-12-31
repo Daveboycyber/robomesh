@@ -4,7 +4,7 @@
  */
 import type { Agent, AgentRecord, Bid, LedgerEntry, Proof, Task } from "@/types";
 import { isOurs } from "../data/connected";
-import { openMeshPoint, reopen, says } from "./mesh";
+import { approvePick, openMeshPoint, reopen, says } from "./mesh";
 import { request } from "./settle";
 import type { Demo } from "./storage";
 
@@ -28,6 +28,14 @@ export interface SharedTask {
   failure?: { agentId: string; name: string; reason: string; at: number } | null;
   split?: { fee: number; owner: number; refund: number; feeBps: number; physical?: number; compute?: number } | null;
   award?: { agentId: string | null; name: string; amount: number } | null;
+  /** RoboMesh picks the robot, and watches over the job */
+  auto?: {
+    pick: { agentId: string; name: string; amount: number; usd: number; at: number; until: number } | null;
+    maxMinutes: number | null; redispatches: number;
+    stalled: { reason: "offline" | "late"; at: number } | null; stopped: "no-answer" | "human" | null; waiting: string | null;
+  } | null;
+  /** Its robot failed while money was held: refunded, and posted again under this id with the same key */
+  repostAs?: string | null;
   parentId?: string | null;
   delegatedBy?: string | null;
 }
@@ -41,6 +49,10 @@ export type Action =
   | { action: "done"; summary: string }
   | { action: "reopen" }
   | { action: "cancel" }
+  | { action: "approve"; agentId: string; amount: number }
+  | { action: "decline"; agentId: string }
+  | { action: "manual" }
+  | { action: "safe" }
   | { action: "release" }
   | { action: "dispute"; reason: string; refund: number };
 
@@ -51,6 +63,10 @@ export const postTask = (task: Task) =>
   }, 10000);
 export const actOn = (shared: NonNullable<Task["shared"]>, action: Action) =>
   request<{ ok: true; task: SharedTask }>(`/api/tasks/${encodeURIComponent(shared.id)}`, action, 10000, shared.key);
+
+/** Have RoboMesh pick a robot. Pi says who is asking, so that the spending limits are theirs. */
+export const startAuto = (shared: NonNullable<Task["shared"]>, accessToken: string, maxMinutes?: number) =>
+  request<{ ok: true; task: SharedTask }>(`/api/tasks/${encodeURIComponent(shared.id)}/auto`, { key: shared.key, ...(maxMinutes ? { maxMinutes } : {}) }, 15000, accessToken);
 
 /** Bring what happened on the shared mesh into this browser. Safe to repeat with the same news. */
 export function absorb(demo: Demo, news: Snapshot): Demo {
@@ -73,7 +89,7 @@ export function absorb(demo: Demo, news: Snapshot): Demo {
   }
   const tasks = demo.tasks.map((t) => {
     const s = t.shared && news.tasks.find((n) => n.id === t.shared!.id);
-    return s ? absorbTask(t, s, agents) : t;
+    return s ? absorbTask(t, s, agents, news.tasks) : t;
   });
   const ledger = mergeLedger(demo.ledger, news.ledger);
   const same = agents.length === demo.agents.length && agents.every((a, i) => a === demo.agents[i]) && tasks.every((t, i) => t === demo.tasks[i]) && ledger === demo.ledger;
@@ -93,9 +109,16 @@ function recordOf(a: SharedAgent): AgentRecord | undefined {
   return { score: a.reputation.score, jobs: a.reputation.jobs, ...a.badges };
 }
 
-function absorbTask(task: Task, s: SharedTask, agents: Agent[]): Task {
+function absorbTask(task: Task, s: SharedTask, agents: Agent[], news: SharedTask[]): Task {
   const name = (id: string) => agents.find((a) => a.id === id)?.name ?? "An agent";
   const failure = s.failure;
+  if (s.repostAs && task.shared!.id === s.id && news.some((n) => n.id === s.repostAs)) {
+    const open = reopen(task, agents);
+    return { ...open, shared: { ...task.shared!, id: s.repostAs }, history: [...open.history.slice(0, -1), says("opened", `${failure?.name ?? "The robot"} could not do it (${failure?.reason ?? "it stopped"}). Your Pi goes back to you, and the job is posted again`, 1)] };
+  }
+  if (s.auto && s.award?.agentId && s.status === "working" && (task.status === "open" || task.status === "negotiating")) {
+    return approvePick(task, { ...s.award, agentId: s.award.agentId }); // approved, but the answer got lost
+  }
   if (task.status === "working" && s.status === "open" && failure && failure.agentId === task.awardedTo) {
     // The agent could not do it and gave it back: open it again, here as on the shared mesh.
     const open = reopen(task, agents);

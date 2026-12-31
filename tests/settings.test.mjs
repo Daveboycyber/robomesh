@@ -36,10 +36,10 @@ test("practice money is never counted as paid", () => {
   assert.deepEqual([real, practice, count], [1, 2, 2]);
 });
 
-test("addresses open the right screen, and a bad one opens Jobs", () => {
+test("addresses open the right screen, and a bad one opens the live map", () => {
   assert.deepEqual(readRoute(link("jobs", "a/b c")), { view: "jobs", id: "a/b c" });
   assert.deepEqual(readRoute("/app/settings"), { view: "settings", id: null });
-  for (const bad of ["/app", "/app/", "/app/nope", "/app/constructor"]) assert.deepEqual(readRoute(bad), { view: "jobs", id: null });
+  for (const bad of ["/app", "/app/", "/app/nope", "/app/constructor"]) assert.deepEqual(readRoute(bad), { view: "map", id: null });
   assert.deepEqual(readRoute("/app/robots/%E0%A4%A"), { view: "robots", id: null });
   assert.deepEqual([ago(now - 5000, now), ago(now - 120_000, now), ago(now - 86_400_000, now)], ["just now", "2 minutes ago", "yesterday"]);
 });

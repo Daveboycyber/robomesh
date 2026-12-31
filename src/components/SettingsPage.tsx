@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { parsePi } from "@/lib/mesh";
+import type { AutoPick } from "@/lib/settle";
 import type { Settings, Theme } from "@/lib/settings";
 import type { Agent, Operator } from "@/types";
 import { Dropdown } from "./Dropdown";
@@ -11,21 +12,36 @@ interface Props {
   agents: Agent[];
   operator: Operator | null;
   busy: boolean;
+  /** The server's own limits for robots that RoboMesh picks. Null until it has answered */
+  autoPick: AutoPick | null;
   onSignIn: () => void;
   onSignOut: () => void;
   onDownload: () => void;
   onRestart: () => void;
 }
 
+const dollars = (usd: number, price: number) => `$${usd}, about ${Math.floor(usd / price).toLocaleString("en")} Pi`;
 const THEMES: { id: Theme; label: string }[] = [{ id: "light", label: "Light" }, { id: "dark", label: "Dark" }, { id: "device", label: "Match my device" }];
 
-export function SettingsPage({ settings: s, onChange, agents, operator, busy, onSignIn, onSignOut, onDownload, onRestart }: Props) {
+export function SettingsPage({ settings: s, onChange, agents, operator, busy, autoPick, onSignIn, onSignOut, onDownload, onRestart }: Props) {
   const [sure, setSure] = useState(false);
   return (
     <div className="settings">
       <Part title="Spending limits" about="This page will not post a job or choose a robot past these. They are kept in this browser, so set them on each device you use.">
         <Switch label="Pause new work" note="No new jobs and no robots chosen until you turn this off. Work already given out carries on." on={s.paused} onChange={(paused) => onChange({ paused })} />
         <Limits settings={s} onChange={onChange} />
+      </Part>
+      <Part title="Automatic picking" about="When you let RoboMesh choose a robot, the server keeps to these limits on every device. You still approve each robot.">
+        {autoPick?.ready && autoPick.price ? (
+          <>
+            <dl className="spend">
+              <div><dt>Most for one job</dt><dd>{dollars(autoPick.limits.maxPerTaskUsd, autoPick.price.usd)}</dd></div>
+              <div><dt>Most in one hour</dt><dd>{dollars(autoPick.limits.maxPerHourUsd, autoPick.price.usd)}</dd></div>
+              <div><dt>Most for one robot in a day</dt><dd>{dollars(autoPick.limits.maxPerRobotDayUsd, autoPick.price.usd)}</dd></div>
+            </dl>
+            <p className="hint">1 Pi is about ${autoPick.price.usd.toPrecision(3)}, from {autoPick.price.from.length} price sources that agree. It updates by itself.</p>
+          </>
+        ) : <p className="hint">Automatic picking is not available on this server right now. You can choose robots yourself.</p>}
       </Part>
       <Part title="New jobs" about="What the form starts with. You can still change each job.">
         <Start settings={s} onChange={onChange} agents={agents} />
