@@ -23,7 +23,8 @@ export function jobRow(task: Task, agents: Agent[], held?: SharedTask): JobRow {
 export interface Happening extends NegotiationEvent { taskId: string; title: string }
 /** Everything that happened on every job, newest first. */
 export const happenings = (tasks: Task[]): Happening[] =>
-  tasks.flatMap((t) => t.history.map((h) => ({ ...h, taskId: t.id, title: t.title }))).sort((a, b) => b.at - a.at);
+  // Turned round first, so that things from the same moment also end up newest first
+  tasks.flatMap((t) => t.history.map((h) => ({ ...h, taskId: t.id, title: t.title })).reverse()).sort((a, b) => b.at - a.at);
 
 /** What an encrypted room is waiting for the operator to do, if anything. */
 export function roomNeeds({ status, view, server }: Pick<RoomState, "status" | "view" | "server">): string | null {

@@ -19,6 +19,16 @@ export const GROUPS: { title: string; items: { view: View; label: string; icon: 
     { view: "settings", label: "Settings", icon: "settings" },
   ] },
 ];
+const DOCS = "https://robomesh-docs.vercel.app";
+/** For people who build robots and agents. All of these are pages in the docs. */
+export const TOOLS: { href: string; label: string; icon: IconName }[] = [
+  { href: `${DOCS}/introduction/quickstart`, label: "Quickstart", icon: "start" },
+  { href: `${DOCS}/connect`, label: "Connect a robot", icon: "plug" },
+  { href: `${DOCS}/reference/api`, label: "HTTP API", icon: "code" },
+  { href: `${DOCS}/reference/protocol`, label: "Robot protocol", icon: "protocol" },
+  { href: `${DOCS}/reference/mcp`, label: "MCP server", icon: "mcp" },
+  { href: `${DOCS}/self-hosting`, label: "Run it yourself", icon: "server" },
+];
 const PHONE: { view: View; label: string; icon: IconName }[] = [
   { view: "map", label: "Map", icon: "map" }, { view: "jobs", label: "Jobs", icon: "jobs" },
   { view: "robots", label: "Robots", icon: "robots" }, { view: "messages", label: "Messages", icon: "messages" },
@@ -31,12 +41,17 @@ const Count = ({ n }: { n?: number }) => (n ? <b className="count" key={n} aria-
 const holds = (view: View, item: View) => view === item || (view === "new" && item === "jobs");
 const current = (view: View, item: View) => (holds(view, item) ? "page" as const : undefined);
 
-interface Props { view: View; id: string | null; counts: Counts; inside: Partial<Record<View, Inside[]>>; onGo: () => void }
+interface Props { view: View; id: string | null; counts: Counts; inside: Partial<Record<View, Inside[]>>;
+  /** Only the icons, to leave room for a second panel */
+  small?: boolean; onGo: () => void }
 
 /** The way around the app. On a phone it opens over the page, from More. */
-export function Sidebar({ view, id, counts, inside, onGo }: Props) {
+export function Sidebar({ view, id, counts, inside, small, onGo }: Props) {
   const nav = useRef<HTMLElement>(null), pill = useRef<HTMLSpanElement>(null);
   const [shut, setShut] = useState<string[]>([]);
+  const heading = (title: string) => (
+    <h2><button type="button" aria-expanded={!shut.includes(title)} onClick={() => setShut((all) => (all.includes(title) ? all.filter((t) => t !== title) : [...all, title]))}><span className="word">{title}</span><Icon name="down" /></button></h2>
+  );
   // The marker slides to the screen that is open, also while the list under one unfolds
   useLayoutEffect(() => {
     const place = () => {
@@ -50,21 +65,21 @@ export function Sidebar({ view, id, counts, inside, onGo }: Props) {
     const watch = new ResizeObserver(place);
     if (nav.current) watch.observe(nav.current);
     return () => watch.disconnect();
-  }, [view, shut]);
+  }, [view, shut, small]);
   return (
-    <div className="sidebar" id="sidebar">
-      <a className="give" href={link("new")} onClick={onGo}><i><Icon name="plus" /></i>New job</a>
+    <div className={`sidebar${small ? " small" : ""}`} id="sidebar">
+      <a className="give" href={link("new")} onClick={onGo}><i><Icon name="plus" /></i><span className="word">New job</span></a>
       <nav aria-label="Main" ref={nav}>
         <span className="nav-pill" ref={pill} hidden aria-hidden="true" />
         {GROUPS.map((g) => (
           <div key={g.title}>
-            <h2><button type="button" aria-expanded={!shut.includes(g.title)} onClick={() => setShut((all) => (all.includes(g.title) ? all.filter((t) => t !== g.title) : [...all, g.title]))}>{g.title}<Icon name="down" /></button></h2>
+            {heading(g.title)}
             <div className={`fold${shut.includes(g.title) ? "" : " open"}`} inert={shut.includes(g.title)}><ul>
               {g.items.map((i) => {
                 const open = holds(view, i.view), list = inside[i.view] ?? [];
                 return (
                   <li key={i.view}>
-                    <a href={link(i.view)} aria-current={current(view, i.view)} onClick={onGo}><Icon name={i.icon} />{i.label}<Count n={counts[i.view]} /></a>
+                    <a href={link(i.view)} aria-current={current(view, i.view)} onClick={onGo} title={small ? i.label : undefined}><Icon name={i.icon} /><span className="word">{i.label}</span><Count n={counts[i.view]} /></a>
                     {list.length ? (
                       <div className={`nav-inside${open ? " open" : ""}`} inert={!open}>
                         <ul>{list.map((x) => <li key={x.id}><a href={link(i.view, x.id)} aria-current={x.id === id ? "true" : undefined} onClick={onGo}><i className={`dot ${x.dot}`} /><span>{x.label}</span></a></li>)}</ul>
@@ -76,9 +91,17 @@ export function Sidebar({ view, id, counts, inside, onGo }: Props) {
             </ul></div>
           </div>
         ))}
+        <div>
+          {heading("Dev tools")}
+          <div className={`fold${shut.includes("Dev tools") ? "" : " open"}`} inert={shut.includes("Dev tools")}><ul>
+            {TOOLS.map((t) => (
+              <li key={t.href}><a className="outside" href={t.href} target="_blank" rel="noreferrer" title={small ? t.label : undefined}><Icon name={t.icon} /><span className="word">{t.label}</span><Icon name="out" /></a></li>
+            ))}
+          </ul></div>
+        </div>
       </nav>
       <div className="sidebar-foot">
-        <a href="https://robomesh-docs.vercel.app" target="_blank" rel="noreferrer"><Icon name="docs" />Docs</a>
+        <a href={DOCS} target="_blank" rel="noreferrer"><Icon name="docs" /><span className="word">Docs</span></a>
       </div>
     </div>
   );

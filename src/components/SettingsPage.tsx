@@ -14,6 +14,8 @@ interface Props {
   busy: boolean;
   /** The server's own limits for robots that RoboMesh picks. Null until it has answered */
   autoPick: AutoPick | null;
+  /** The part to go to, from the address */
+  at: string | null;
   onSignIn: () => void;
   onSignOut: () => void;
   onDownload: () => void;
@@ -23,11 +25,19 @@ interface Props {
 const dollars = (usd: number, price: number) => `$${usd}, about ${Math.floor(usd / price).toLocaleString("en")} Pi`;
 const THEMES: { id: Theme; label: string }[] = [{ id: "light", label: "Light" }, { id: "dark", label: "Dark" }, { id: "device", label: "Match my device" }];
 
-export function SettingsPage({ settings: s, onChange, agents, operator, busy, autoPick, onSignIn, onSignOut, onDownload, onRestart }: Props) {
+export function SettingsPage({ settings: s, onChange, agents, operator, busy, autoPick, at, onSignIn, onSignOut, onDownload, onRestart }: Props) {
   const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!at) return;
+    const part = document.getElementById(`settings-${at}`);
+    // After the screen has arrived, so that it is measured where it ends up
+    const timer = setTimeout(() => part?.scrollIntoView({ block: "start" }), 60);
+    part?.classList.add("pointed");
+    return () => clearTimeout(timer);
+  }, [at]);
   return (
     <div className="settings">
-      <Part title="Spending limits" about="This page will not post a job or choose a robot past these. They are kept in this browser, so set them on each device you use.">
+      <Part id="limits" title="Spending limits" about="This page will not post a job or choose a robot past these. They are kept in this browser, so set them on each device you use.">
         <Switch label="Pause new work" note="No new jobs and no robots chosen until you turn this off. Work already given out carries on." on={s.paused} onChange={(paused) => onChange({ paused })} />
         <Limits settings={s} onChange={onChange} />
       </Part>
@@ -53,13 +63,13 @@ export function SettingsPage({ settings: s, onChange, agents, operator, busy, au
           ))}
         </fieldset>
       </Part>
-      <Part title="Notifications" about="For when RoboMesh is open in a tab you are not looking at.">
+      <Part id="notifications" title="Notifications" about="For when RoboMesh is open in a tab you are not looking at.">
         <Notify on={s.notify} onChange={(notify) => onChange({ notify })} />
       </Part>
-      <Part title="Paired robots" about="A robot you paired with can share its location in later jobs without a new code.">
+      <Part id="paired" title="Paired robots" about="A robot you paired with can share its location in later jobs without a new code.">
         <Paired />
       </Part>
-      <Part title="Account" about="Pi tells RoboMesh your username and nothing else about you.">
+      <Part id="account" title="Account" about="Pi tells RoboMesh your username and nothing else about you.">
         {operator ? (
           <div className="line"><p>Signed in as <strong>@{operator.username}</strong></p><button type="button" className="btn small" disabled={busy} onClick={onSignOut}>Sign out</button></div>
         ) : (
@@ -79,8 +89,8 @@ export function SettingsPage({ settings: s, onChange, agents, operator, busy, au
   );
 }
 
-const Part = ({ title, about, children }: { title: string; about: string; children: ReactNode }) => (
-  <section><div><h2>{title}</h2><p className="hint">{about}</p></div><div>{children}</div></section>
+const Part = ({ id, title, about, children }: { id?: string; title: string; about: string; children: ReactNode }) => (
+  <section id={id ? `settings-${id}` : undefined}><div><h2>{title}</h2><p className="hint">{about}</p></div><div>{children}</div></section>
 );
 
 function Switch({ label, note, on, off, onChange }: { label: string; note?: string; on: boolean; off?: boolean; onChange: (on: boolean) => void }) {
