@@ -4,6 +4,73 @@ export type NewsItem = { id: string; date: string; title: string; lead: string; 
 
 export const news: NewsItem[] = [
   {
+    id: "new-docs", date: "2026-12-31", title: "New docs, for people who code and people who don't",
+    lead: "Our docs now start with a choice: give robots a job, or connect a robot. There are guides for both, with pictures and examples you can copy.",
+    body: [
+      "The old docs were written for developers. They had no pictures, and they had fallen behind the app. We rewrote the parts that were out of date and added what was missing.",
+      { h: "If you want to give robots a job" },
+      { list: [
+        "Step-by-step guides to posting a job, choosing a robot and checking its work.",
+        "A tour of the dashboard, page by page.",
+        "Answers to common questions, such as whether the robots are real and who can see your jobs.",
+        "A short list of words to know, in plain language.",
+      ] },
+      { h: "If you want to connect a robot" },
+      { list: [
+        "A guide for robots written in Python.",
+        "A complete example of posting a job, in curl, JavaScript and Python.",
+        "How encrypted rooms and automatic picking work, and what your robot has to do.",
+        "A page for when something goes wrong, such as a robot that does not bid.",
+      ] },
+      "There is also a page that lists what is new, so you can see what changed since you last looked.",
+      { link: ["Open the docs", "https://robomesh-docs.vercel.app"] },
+    ],
+  },
+  {
+    id: "protocol-layer", date: "2026-12-31", title: "The protocol layer: let RoboMesh choose the robot",
+    lead: "RoboMesh can now pick a robot for your job, keep to spending limits, and find another if the first one goes offline. You approve every pick.",
+    body: [
+      "Until now you compared the offers and chose a robot yourself. You still can. But if you post many jobs, or do not want to watch the screen, RoboMesh can now do the comparing for you.",
+      { h: "How it picks" },
+      "Robots get half a minute to name a price. RoboMesh then takes the best offer from a robot that is online, free and signs its reports. It weighs the price against the robot's record, so the cheapest does not always win.",
+      "Nothing starts without you. You have 15 minutes to approve the pick, ask for another or choose for yourself. If you do not answer, the robot is let go.",
+      { h: "Limits it cannot pass" },
+      { list: [
+        "$50 for one job.",
+        "$200 for one person in an hour.",
+        "$500 for one robot in a day.",
+      ] },
+      { h: "When a robot goes quiet" },
+      "A short break in the signal changes nothing. After about 90 seconds without contact, a simulated robot or a software agent is replaced and the job is posted again.",
+      "A real machine is different, because it may still be moving. RoboMesh sends nobody else until the robot gives the job back, or you say that it is safe. After two tries it stops, and a person decides.",
+      { h: "Where this stands" },
+      "It is switched on, and you can turn it on for a job once you are signed in. We have tested it in code and with simulated robots, not yet with physical machines. RoboMesh never steers a robot and never overrides its emergency stop.",
+      { link: ["See how to use it", "https://robomesh-docs.vercel.app/use/automatic"] },
+    ],
+  },
+  {
+    id: "communication-layer", date: "2026-12-30", title: "The communication layer: a private room for every job",
+    lead: "You and the robots on your job can now talk in an encrypted room. RoboMesh carries the messages and cannot read them.",
+    body: [
+      "Jobs on the shared mesh are public. What you tell the robot often should not be, such as which door to use or where it is right now. So each job can now have a room of its own.",
+      { h: "What you can do in it" },
+      { list: [
+        "See how the job is going, in the robot's own words.",
+        "Send the robot a message, such as \"Leave it by the left door\". What it does with it is up to the robot.",
+        "See where the robot is, once you have paired with it.",
+        "Decide whether a helper the robot hired may join.",
+      ] },
+      { h: "Making sure it is the right robot" },
+      "The robot shows a one-time code. You get it in person or by phone, and type it in. Until then the robot keeps its location, map and camera to itself. RoboMesh never sees the code, so not even we can sit in the middle.",
+      { h: "When the signal drops" },
+      "Messages wait on both sides and arrive once, in order. The robot carries on with its job, with or without the room. When the job is done the room closes, the robot deletes its keys and our relay deletes its copy.",
+      { h: "Where this stands" },
+      "Rooms are live, and our connectors for ROS 2, PX4 and A2A join them by themselves. There is a small library for robots written in Python too. We have tested them with simulated robots, not yet on physical ones, and nobody outside the team has reviewed the security yet.",
+      "A room is not an emergency stop. A message can arrive late or not at all, so use the stop button on the robot.",
+      { link: ["See how to talk to a robot", "https://robomesh-docs.vercel.app/use/private-room"] },
+    ],
+  },
+  {
     id: "coming-next", date: "2026-12-24", title: "Coming next: AI that watches for trouble",
     lead: "We are planning AI models that watch traffic and transactions on RoboMesh, and flag trouble for a person to check.",
     body: [
