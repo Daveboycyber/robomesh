@@ -11,11 +11,12 @@ export interface Settings {
   paused: boolean;
   notify: boolean;
   theme: Theme;
-  /** What a new job starts with */
-  offer: number;
-  requester: string;
+  /** The side bar shows only its icons */
+  narrow: boolean;
 }
-export const DEFAULTS: Settings = { perJob: null, perDay: null, paused: false, notify: false, theme: "light", offer: 0.8, requester: "atlas" };
+export const DEFAULTS: Settings = { perJob: null, perDay: null, paused: false, notify: false, theme: "light", narrow: false };
+/** What a new job starts with: the most to pay, and the robot that needs help */
+export const NEW_JOB = { offer: 0.8, requester: "atlas" };
 
 const KEY = "robomesh:settings:v1";
 const amount = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
@@ -26,7 +27,7 @@ export function clean(raw: unknown): Settings {
   return {
     perJob: amount(s.perJob), perDay: amount(s.perDay), paused: s.paused === true, notify: s.notify === true,
     theme: s.theme === "dark" || s.theme === "device" ? s.theme : "light",
-    offer: amount(s.offer) ?? DEFAULTS.offer, requester: typeof s.requester === "string" ? s.requester : DEFAULTS.requester,
+    narrow: s.narrow === true,
   };
 }
 export function loadSettings(): Settings {

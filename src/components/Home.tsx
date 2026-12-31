@@ -42,7 +42,7 @@ function Showcase({ slides }: { slides: Slide[] }) {
   return (
     <section className="showcase" aria-label="What you can do" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
       <div className="showcase-words" key={s.tag}>
-        <span className="tag"><Icon name="spark" />{s.tag}</span>
+        <span className="tag"><Icon name="grip" />{s.tag}</span>
         <h2>{s.title}</h2>
         <button type="button" className="btn primary" onClick={s.run}>{s.button}</button>
       </div>

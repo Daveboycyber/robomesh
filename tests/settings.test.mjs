@@ -26,9 +26,10 @@ test("work that was called off or refunded does not use up the day", () => {
 });
 
 test("saved settings that make no sense fall back to safe ones", () => {
-  for (const raw of [null, 7, "x", {}, { perJob: "5", perDay: -1, paused: "yes", offer: NaN, requester: 3, theme: "pink" }]) assert.deepEqual(clean(raw), DEFAULTS);
-  const mine = { perJob: 2, perDay: 9, paused: true, notify: true, theme: "device", offer: 1.5, requester: "kite" };
+  for (const raw of [null, 7, "x", {}, { perJob: "5", perDay: -1, paused: "yes", narrow: 1, theme: "pink" }]) assert.deepEqual(clean(raw), DEFAULTS);
+  const mine = { perJob: 2, perDay: 9, paused: true, notify: true, narrow: true, theme: "device" };
   assert.deepEqual(clean(mine), mine);
+  assert.deepEqual(clean({ ...mine, offer: 1.5, requester: "kite" }), mine, "settings that no longer exist are dropped");
 });
 
 test("practice money is never counted as paid", () => {

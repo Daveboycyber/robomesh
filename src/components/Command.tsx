@@ -72,7 +72,7 @@ export function Command({ tasks, agents, offer, shared, onPost }: Props) {
         </ul>
       ) : null}
       <div className="command-box">
-        <Icon name="spark" />
+        <Icon name="grip" />
         <input ref={box} role="combobox" aria-expanded={open} aria-controls="found" aria-activedescendant={open && found[at] ? `found-${at}` : undefined}
           aria-label="Give robots a job, or find anything" placeholder="Give robots a job, or find anything" autoComplete="off" maxLength={80}
           value={words} onFocus={() => setOpen(true)} onChange={(e) => { setWords(e.target.value); setAt(0); setOpen(true); }} onKeyDown={onKey} />

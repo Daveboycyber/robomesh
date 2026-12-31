@@ -13,14 +13,16 @@ export interface Option {
   /** Shown, but cannot be chosen */
   off?: boolean;
 }
-interface Props { id: string; label: string; value: string; options: Option[]; onChange: (value: string) => void }
+interface Props { id: string; label: string; value: string; options: Option[]; onChange: (value: string) => void;
+  /** For narrow places: one line for each option, and always a search box */
+  slim?: boolean }
 
 /** With more options than this there is a box to search them */
 const FEW = 7;
 const TALL = 400;
 
 /** A dropdown with pictures, notes, groups and search. By keyboard: arrows, Home, End, typing, Enter, Escape. */
-export function Dropdown({ id, label, value, options, onChange }: Props) {
+export function Dropdown({ id, label, value, options, onChange, slim }: Props) {
   const list = useId();
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
@@ -31,7 +33,7 @@ export function Dropdown({ id, label, value, options, onChange }: Props) {
   const search = useRef<HTMLInputElement>(null);
   const items = useRef<HTMLDivElement>(null);
   const now = options.find((o) => o.value === value) ?? options[0];
-  const searching = options.length > FEW;
+  const searching = slim || options.length > FEW;
   const q = words.trim().toLowerCase();
   const shown = options.filter((o) => `${o.label} ${o.note ?? ""}`.toLowerCase().includes(q));
   const can = shown.flatMap((o, i) => (o.off ? [] : [i]));
@@ -88,13 +90,13 @@ export function Dropdown({ id, label, value, options, onChange }: Props) {
 
   const active = open && shown[at] ? `${list}-${at}` : undefined;
   return (
-    <div className={`field choice${open ? " open" : ""}${place.up ? " up" : ""}`} ref={box}>
+    <div className={`field choice${slim ? " slim" : ""}${open ? " open" : ""}${place.up ? " up" : ""}`} ref={box}>
       <span id={`${id}-label`}>{label}</span>
       <button type="button" id={id} ref={button} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? list : undefined}
         aria-labelledby={`${id}-label ${id}`} aria-activedescendant={searching ? undefined : active} role={searching ? undefined : "combobox"}
         onClick={() => (open ? setOpen(false) : show())} onKeyDown={onKey}>
         {now?.picture}
-        <span>{now?.label}{now?.note ? <small>{now.note}</small> : null}</span>
+        <span>{now?.label}{now?.note && !slim ? <small>{now.note}</small> : null}</span>
         <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7.5l6 6 6-6" /></svg>
       </button>
       {open ? (
@@ -105,17 +107,17 @@ export function Dropdown({ id, label, value, options, onChange }: Props) {
               <div className="choice-search">
                 <Icon name="search" />
                 <input ref={search} role="combobox" aria-label={`Search: ${label}`} aria-expanded="true" aria-controls={list} aria-activedescendant={active} aria-autocomplete="list"
-                  value={words} onChange={(e) => type(e.target.value)} onKeyDown={onKey} placeholder="Search" autoComplete="off" />
+                  value={words} onChange={(e) => type(e.target.value)} onKeyDown={onKey} placeholder={slim ? "Search..." : "Search"} autoComplete="off" />
               </div>
             ) : null}
             <div id={list} ref={items} role="listbox" aria-labelledby={`${id}-label`} className="choice-list">
               {shown.map((o, i) => (
                 <div key={o.value} role="presentation">
                   {o.group && o.group !== shown[i - 1]?.group ? <p aria-hidden="true">{o.group}</p> : null}
-                  <div id={`${list}-${i}`} role="option" aria-selected={o.value === value} aria-disabled={o.off} className={`choice-item${i === at && !o.off ? " at" : ""}`}
+                  <div id={`${list}-${i}`} role="option" aria-selected={o.value === value} aria-disabled={o.off} title={slim ? o.label : undefined} className={`choice-item${i === at && !o.off ? " at" : ""}`}
                     onPointerMove={() => { if (i !== at && !o.off) setAt(i); }} onClick={() => pick(i)}>
                     {o.picture}
-                    <span>{o.label}{o.note ? <small>{o.note}</small> : null}</span>
+                    <span>{slim ? <b>{o.label}</b> : o.label}{o.note ? <small>{o.note}</small> : null}</span>
                     {o.side ? <em><i className={`dot ${o.side.dot}`} />{o.side.text}</em> : null}
                     <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" className="tick"><path d="M4 10.5l4 4 8-9" /></svg>
                   </div>

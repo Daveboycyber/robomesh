@@ -94,11 +94,12 @@ export function ActivityPage({ items, tasks, agents, busy }: ListProps) {
 export function ActivitySide({ event, items, tasks }: { event: Happening; items: Happening[]; tasks: Task[] }) {
   const with_ = tasks.filter((t) => t.history.length);
   const its = items.filter((h) => h.taskId === event.taskId).reverse();
+  // Jobs with the same name are told apart by when they were posted
   return (
     <nav className="beside" aria-label="This job's activity">
       <a className="back" href={link("activity")}><Icon name="back" />All activity</a>
       <Dropdown id="activity-job" label="Job" value={event.taskId} onChange={(id) => { const to = items.find((h) => h.taskId === id); if (to) goTo(link("activity", to.id)); }}
-        options={with_.map((t) => ({ value: t.id, label: t.title }))} />
+        slim options={with_.map((t) => ({ value: t.id, label: t.title, note: with_.some((x) => x !== t && x.title === t.title) ? ago(t.createdAt, undefined, "narrow") : undefined }))} />
       <ol>
         {its.map((h) => <li key={h.id}><a href={link("activity", h.id)} aria-current={h.id === event.id ? "page" : undefined}><i><Icon name={KIND[h.type].icon} /></i><span>{KIND[h.type].text}<small>{h.message}</small></span></a></li>)}
       </ol>
@@ -143,7 +144,7 @@ export function ActivityDetail({ event, items, task, row, agents, ledger }: Deta
                 <>
                   <div className="callout"><i><Icon name={k.icon} /></i><p>{k.means}</p></div>
                   {near(before, "Just before")}{near(after, "What came next")}
-                  {!after && row.group !== "done" ? <a className="near hot" href={link("jobs", task.id)}><i><Icon name="spark" /></i><p><small>Now</small>{row.text}</p><Icon name="next" /></a> : null}
+                  {!after && row.group !== "done" ? <a className="near hot" href={link("jobs", task.id)}><i><Icon name="grip" /></i><p><small>Now</small>{row.text}</p><Icon name="next" /></a> : null}
                 </>
               ) : tab === "prices" ? (
                 <ul className="offers">

@@ -1,3 +1,5 @@
+import { Grip } from "@/brand/Grip";
+
 const PATHS = {
   jobs: "M4 5.5h12M4 10h12M4 14.5h7",
   robots: "M5 8h10v7.5H5zM10 8V4.5M8 11.5v.01M12 11.5v.01M2.5 10.5v2.5M17.5 10.5v2.5",
@@ -36,13 +38,12 @@ const PATHS = {
   check: "M5 10.500l3.500 3.500L15 7",
   fit: "M3.500 7V3.500H7M13 3.500h3.500V7M16.500 13v3.500H13M7 16.500H3.500V13",
   send: "M10 16V4M5 9l5-5 5 5",
-  spark: "M10 3v14M3 10h14M5.200 5.200l9.600 9.600M14.800 5.200l-9.600 9.600",
   bell: "M5 13.500V9a5 5 0 0 1 10 0v4.500l1.500 1.500h-13zM8.500 17.500h3",
   person: "M10 10a3.250 3.250 0 1 0 0-6.500 3.250 3.250 0 0 0 0 6.500zM4 17c.6-3.200 2.900-4.500 6-4.500s5.400 1.300 6 4.500",
   screen: "M3 4.500h14v9H3zM7.500 17h5M10 13.500V17",
 };
-export type IconName = keyof typeof PATHS;
+export type IconName = keyof typeof PATHS | "grip";
 
-export const Icon = ({ name }: { name: IconName }) => (
+export const Icon = ({ name }: { name: IconName }) => name === "grip" ? <Grip /> : (
   <svg className="icon" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS[name]} /></svg>
 );

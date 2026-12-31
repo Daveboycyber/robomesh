@@ -105,7 +105,12 @@ h1:has(.quiet) { line-height: 1.2; }
 .beta { position: relative; display: flex; justify-content: center; padding-inline: 48px; background: #0a0a0a; color: #fff; font-size: 15px; }
 .beta a { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; text-decoration: none; }
 .beta svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.beta .beta-spark { stroke: var(--orange); stroke-width: 2.4; }
+.beta .grip { stroke: var(--orange); stroke-width: 2; }
+.grip-job { fill: currentColor; stroke: none; }
+.beta .grip-job { fill: var(--orange); }
+.grip path { transform-origin: 10px 16px; transition: transform 0.35s cubic-bezier(0.3, 1.5, 0.5, 1); }
+:is(.beta a:hover, .command.open) .grip-left { transform: rotate(13deg); }
+:is(.beta a:hover, .command.open) .grip-right { transform: rotate(-13deg); }
 .beta-arrow { transition: transform 0.15s; }
 .beta a:hover .beta-arrow { transform: translateX(3px); }
 .beta button { position: absolute; right: 8px; top: 0; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: #a8a8a6; }
