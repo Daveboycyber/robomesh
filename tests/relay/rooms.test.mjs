@@ -103,7 +103,7 @@ test("a job handed back and won by another robot gets a new room", async () => {
   op.send("note", "for One only");
   await until("One reads", () => bodies(a).length === 1);
   await one.mesh.call("POST", "/failures", { taskId: job.id, reason: "Flat battery" });
-  await until("the room closes for both", () => a.status !== "online" || op.status === "closed");
+  await until("the operator waits for another robot", () => op.status === "waiting");
   await a.finish();
   await op.stop();
   await two.mesh.call("POST", "/bids", { taskId: job.id, amount: 0.3, eta: "5 min" });
@@ -155,6 +155,12 @@ test("a robot RoboMesh replaced loses its room, and the backup pairs in a new on
   assert.ok(!(await w.streams()).some((s) => s.includes(room)), "the relay no longer has the old room");
   await assert.rejects(() => first.mesh.call("POST", `/rooms/${job.id}/robot`, { natsKey: "U".padEnd(56, "A") }));
 
+  // Nobody has the job for a while. The operator's side waits, and does not take that for the end.
+  await until("the operator waits for the next robot", () => op.status === "waiting");
+  await new Promise((done) => setTimeout(done, 1500));
+  assert.equal(op.status, "waiting");
+  await until("the old robot is out for good", () => old.status === "closed");
+
   await give(backup);
   const next = w.join(backup, job.id);
   await until("the operator is in a new room", () => op.view()?.room && op.view().room !== room);
@@ -162,4 +168,16 @@ test("a robot RoboMesh replaced loses its room, and the backup pairs in a new on
   assert.equal(next.view().room, op.view().room);
   assert.ok(!op.view().members.some((m) => m.id === first.id));
   assert.throws(() => next.send("location", {}), { code: "not-paired" }, "the backup pairs for itself");
+  await paired(op, next);
+  next.send("location", { x: 4, y: 5 });
+  await until("the backup's location arrives", () => bodies(op).some((b) => b.y === 5));
+});
+
+test("a job cancelled while its operator waits for another robot ends the room", async () => {
+  const kite = await w.robot("Kite4"), job = await w.job(kite), a = w.join(kite, job.id), op = w.operator(job);
+  await joined(a);
+  await kite.mesh.call("POST", "/failures", { taskId: job.id, reason: "Flat battery" });
+  await until("the operator waits", () => op.status === "waiting");
+  await w.call("POST", `/tasks/${job.id}`, { action: "cancel" }, job.key);
+  await until("the room ends", () => op.status === "closed");
 });
