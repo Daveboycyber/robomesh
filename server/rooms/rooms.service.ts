@@ -43,15 +43,16 @@ export class RoomsService {
     if (!this.ready) throw new ApiError("Encrypted rooms are not set up on this server yet.", "config");
   }
 
-  private async taskFor(taskId: string): Promise<SharedTask> {
+  /** `waits`: for the operator, a job that is open again may be given to another robot soon, so ask again. */
+  private async taskFor(taskId: string, waits = false): Promise<SharedTask> {
     this.assertReady();
     const task = await this.mesh.task(taskId);
     if (!task) throw new ApiError("This job is no longer on the shared mesh.", "gone");
-    if (!task.award) throw new ApiError("The room opens when the job is awarded.", "conflict");
+    if (!task.award) throw new ApiError("The room opens when the job is awarded.", "conflict", waits && task.status === "open");
     return task;
   }
   private async operatorTask(taskId: string, taskKey: string) {
-    const task = await this.taskFor(taskId);
+    const task = await this.taskFor(taskId, true);
     if (!matches(taskKey, task.keyHash)) throw new ApiError("Only the operator who posted this job can do that.", "forbidden");
     return task;
   }

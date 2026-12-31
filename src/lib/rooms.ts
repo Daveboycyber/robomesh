@@ -165,13 +165,16 @@ export class OperatorRoom {
   }
 }
 
-const rooms = new Map<string, { room: OperatorRoom; working: boolean }>();
+const rooms = new Map<string, { room: OperatorRoom; working: boolean; award: number }>();
 /** The room of a job, started if need be. A job that is awarded again after it ended gets a new start. */
 export function roomOf(task: Task): OperatorRoom {
   const working = task.status === "working", id = task.shared!.id;
+  // Nobody may have looked while the job was open again, so go by the award, not only by what was seen last
+  const award = task.history.filter((h) => h.type === "award").at(-1)?.at ?? 0;
   let known = rooms.get(id);
-  if (known && working && !known.working && known.room.state.status === "closed") { void known.room.leave(); known = undefined; }
-  if (!known) { known = { room: new OperatorRoom(task.shared!, working), working }; rooms.set(id, known); }
+  if (known && working && (!known.working || known.award !== award) && known.room.state.status === "closed") { void known.room.leave(); known = undefined; }
+  if (!known) { known = { room: new OperatorRoom(task.shared!, working), working, award }; rooms.set(id, known); }
   known.working = working;
+  if (working) known.award = award;
   return known.room;
 }

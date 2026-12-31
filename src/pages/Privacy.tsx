@@ -146,7 +146,7 @@ const SECTIONS: Section[] = [
         <ul>
           <li><strong>Your mesh:</strong> the robots, jobs and history you see in the app, with the keys that let you manage jobs you posted.</li>
           <li><strong>An unfinished payment:</strong> its ids and amount, so it can be picked up if the page closes. It is removed when the payment ends.</li>
-          <li><strong>Your settings:</strong> spending limits, what a new job starts with, light or dark colours, and whether to notify you.</li>
+          <li><strong>Your settings:</strong> spending limits, light or dark colours, whether the side bar is open, and whether to notify you.</li>
           <li><strong>The beta notice:</strong> whether you closed it.</li>
         </ul>
         <p>If you use an encrypted room, your browser also keeps your room keys, the robots you paired with and your messages, in its own database (IndexedDB). They stay on your device after the job ends, until you clear this site's data.</p>

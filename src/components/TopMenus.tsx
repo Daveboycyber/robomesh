@@ -65,7 +65,7 @@ export function Account({ operator, busy, theme, today, connections, onTheme, on
   return (
     <Pop label="Account" tip="Account" className="account" button={<Icon name="person" />}>
       <p className="who-is"><strong>{operator ? `@${operator.username}` : "Not signed in"}</strong><small>{operator ? "Signed in with Pi" : "Sign in with Pi to pay and to claim robots"}</small></p>
-      {row("spark", "Given out today", link("usage"), `${+today.toFixed(2)} Pi`)}
+      {row("grip", "Given out today", link("usage"), `${+today.toFixed(2)} Pi`)}
       {row("payments", "Payments", link("payments"))}
       {row("person", "Account information", link("settings", "account"))}
       {row("limit", "Spending limits", link("settings", "limits"))}

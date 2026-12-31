@@ -152,7 +152,9 @@ export class RoomLink {
         if (error?.code === "conflict") this.setStatus("waiting", error.message);
         else this.setStatus("offline", error?.message ?? String(error));
         // Spread out, so a relay that comes back is not met by everyone at once.
-        await this.pause(Math.min(15_000, 500 * 2 ** Math.min(failures, 5)) * (0.7 + Math.random() * 0.6));
+        // Waiting for someone, on the other hand, is not a failure: look again as often as usual.
+        const most = error?.code === "conflict" ? Math.max(500, this.pollMs) : 15_000;
+        await this.pause(Math.min(most, 500 * 2 ** Math.min(failures, 5)) * (0.7 + Math.random() * 0.6));
       }
     }
   }

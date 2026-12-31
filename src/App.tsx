@@ -12,15 +12,15 @@ import { TaskForm } from "@/components/TaskForm";
 import { Icon } from "@/components/Icon";
 import { JobDetail } from "@/components/JobDetail";
 import { JobTable } from "@/components/JobTable";
-import { RobotFacts, RobotTable } from "@/components/RobotTable";
+import { RobotPage } from "@/components/RobotPage";
+import { RobotTable } from "@/components/RobotTable";
 import { Command } from "@/components/Command";
 import { SettingsPage } from "@/components/SettingsPage";
-import { PhoneTabs, Sidebar, type Inside } from "@/components/Sidebar";
+import { PhoneTabs, Sidebar, SideToggle, usePhone, type Inside } from "@/components/Sidebar";
 import { Account, Bell, type Todo } from "@/components/TopMenus";
 import { Head } from "@/components/Table";
 import { Usage } from "@/components/Usage";
-import { ContextPanel } from "@/components/ContextPanel";
-import { LearningPanel } from "@/components/LearningPanel";
+import { Knowledge } from "@/components/Knowledge";
 import { withConnected } from "@/data/connected";
 import { openMachines } from "@/data/openMachines";
 import { seedAgents, seedLedger, seedTasks } from "@/data/seed";
@@ -28,7 +28,7 @@ import { askForBid, readCard, tellAwarded } from "@/lib/agentLink";
 import * as mesh from "@/lib/mesh";
 import { SANDBOX } from "@/lib/pi";
 import { checkReadiness, type AutoPick } from "@/lib/settle";
-import { loadSettings, overLimit, promised, saveSettings, startOfDay, type Settings } from "@/lib/settings";
+import { loadSettings, NEW_JOB, overLimit, promised, saveSettings, startOfDay, type Settings } from "@/lib/settings";
 import { changeColours, useTheme } from "@/lib/theme";
 import { startAuto, type Action } from "@/lib/sharedMesh";
 import { loadDemo, saveDemo, type Demo } from "@/lib/storage";
@@ -60,11 +60,18 @@ export default function App() {
   const [menu, setMenu] = useState(false);
   /** Came here to add a robot, so that part is open already */
   const [adding, setAdding] = useState(false);
-  useEffect(() => { if (route.view !== "robots") setAdding(false); }, [route.view]);
+  /** Counts presses of "Add a robot or agent" at the top: each one opens the form and goes to it */
+  const [toForm, setToForm] = useState(0);
+  useEffect(() => { if (route.view !== "robots") { setAdding(false); setToForm(0); } }, [route.view]);
+  useEffect(() => {
+    const form = toForm ? document.getElementById("add-robot") : null;
+    form?.scrollIntoView({ block: "start" });
+    form?.querySelector("input")?.focus({ preventScroll: true });
+  }, [toForm]);
   const [settings, setSettings] = useState(loadSettings);
   useEffect(() => saveSettings(settings), [settings]);
   const theme = useTheme(settings.theme);
-  const [selectedId, setSelectedId] = useState(settings.requester);
+  const [selectedId, setSelectedId] = useState(NEW_JOB.requester);
   const [capabilityFilter, setCapabilityFilter] = useState("");
   const [operator, setOperator] = useState<Operator | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
@@ -377,11 +384,11 @@ export default function App() {
     return task;
   }
   function sendQuick(title: string) {
-    const over = overLimit(settings, settings.offer, tasks);
-    const from = agents.find((a) => a.id === settings.requester && a.status !== "offline") ?? agents.find((a) => a.status !== "offline");
+    const over = overLimit(settings, NEW_JOB.offer, tasks);
+    const from = agents.find((a) => a.id === NEW_JOB.requester && a.status !== "offline") ?? agents.find((a) => a.status !== "offline");
     if (over || !from) return setNotice({ text: over ?? "Switch on a robot first, so there is someone to ask for." });
     if (!mesh.matching(agents, from.id, "").length) return setNotice({ text: "Add another robot first, so there is someone to ask." });
-    send(title, settings.offer, from, "", null);
+    send(title, NEW_JOB.offer, from, "", null);
     go("map");
   }
   /** The next step of a job, when it takes only one press. */
@@ -414,7 +421,7 @@ export default function App() {
   function restart() {
     for (const t of tasks) if (t.shared && mesh.isOpen(t)) void shared.act(t, { action: "cancel" });
     setDemo(freshDemo());
-    setSelectedId(settings.requester);
+    setSelectedId(NEW_JOB.requester);
     setCapabilityFilter("");
     setNotice(null);
     setMenu(false);
@@ -428,11 +435,13 @@ export default function App() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
   }
+  const phone = usePhone();
+  /** An event has a panel of its own, so the side bar starts narrow there. Opening it then is not kept. */
+  const [wideHere, setWideHere] = useState(false);
   const changeSettings = (part: Partial<Settings>) => {
     const apply = () => setSettings((s) => ({ ...s, ...part }));
     if ("theme" in part) changeColours(apply); else apply();
     if ("paused" in part || "perJob" in part) setNotice(null); // it may say that these stopped something
-    if (part.requester) setSelectedId(part.requester);
   };
 
   // Tell the operator what has started to need them while they are looking at something else
@@ -457,6 +466,7 @@ export default function App() {
   const robot = view === "robots" ? agents.find((a) => a.id === id) : undefined;
   const robotOnMap = view === "map" ? agents.find((a) => a.id === id) : undefined;
   const event = view === "activity" && id ? events.find((h) => h.id === id) : undefined;
+  const narrow = !phone && (event ? !wideHere : settings.narrow);
   const missing = <p className="empty">This is not here any more. It may have been removed, or belong to another browser.</p>;
   const roomsOff = service === "checking" ? "Checking whether encrypted rooms are on." : "Encrypted rooms are not switched on for this server yet. Jobs work without them.";
 
@@ -465,60 +475,42 @@ export default function App() {
       case "new": return (
         <>
           <Head title="New job" back={{ href: link("jobs"), label: "Jobs" }} />
-          <div className="body-pad post">
-            <ol className="how">
-              <li><b>1</b>Say what you need</li><li><b>2</b>Choose a robot</li><li><b>3</b>Check the work</li><li><b>4</b>Pay</li>
-            </ol>
-            <TaskForm
-              agents={agents}
-              requester={selected}
-              onRequester={setSelectedId}
-              need={capabilityFilter}
-              onNeed={setCapabilityFilter}
-              blocked={settings.paused ? "New work is paused. Turn it back on in Settings." : blocked}
-              offer={settings.offer}
-              overLimit={(price) => overLimit(settings, price, tasks)}
-              shared={sharing && online}
-              auto={autoPick?.ready && sharing && online ? { signedIn: !!operator, busy: authBusy || !!payment, onSignIn: () => void signIn() } : null}
-              onSubmit={(title, amount, picking) => {
-                go("jobs", send(title, amount, selected, need, picking).id);
-              }}
-            />
-          </div>
+          <TaskForm
+            agents={agents}
+            requester={selected}
+            onRequester={setSelectedId}
+            need={capabilityFilter}
+            onNeed={setCapabilityFilter}
+            blocked={settings.paused ? "New work is paused. Turn it back on in Settings." : blocked}
+            offer={NEW_JOB.offer}
+            overLimit={(price) => overLimit(settings, price, tasks)}
+            shared={sharing && online}
+            auto={autoPick?.ready && sharing && online ? { signedIn: !!operator, busy: authBusy || !!payment, onSignIn: () => void signIn() } : null}
+            onSubmit={(title, amount, picking) => {
+              go("jobs", send(title, amount, selected, need, picking).id);
+            }}
+          />
         </>
       );
       case "robots": {
-        if (id) return (
-          <>
-            <Head title={robot?.name ?? "Robot"} back={{ href: link("robots"), label: "Robots and agents" }}>
-              {robot ? <button type="button" className="btn primary" disabled={robot.status === "offline"} onClick={() => helpFor(robot.id)}>Get help for {robot.name}</button> : null}
-            </Head>
-            <div className="body-pad">
-              {robot ? (
-                <>
-                  <RobotFacts agent={robot} now={doingNow(robot, tasks, said)} />
-                  <div className="task-actions">
-                    <a className="btn small" href={link("map", robot.id)}>Find on the map</a>
-                    {robot.endpoint || robot.shared ? null : <button type="button" className="btn small" onClick={() => setPower(robot.id, robot.status === "offline")}>{robot.status === "offline" ? "Switch on" : "Switch off"}</button>}
-                    {robot.endpoint || robot.repo ? <button type="button" className="btn small plain" onClick={() => { removeAgent(robot.id); go("robots"); }}>Remove</button> : null}
-                  </div>
-                  <h2 className="sub">Its jobs</h2>
-                  {(() => {
-                    const its = rows.filter((r) => r.robot?.id === robot.id);
-                    return its.length ? <ul className="links">{its.map((r) => <li key={r.task.id}><a href={link("jobs", r.task.id)}>{r.task.title}</a><span>{r.state}</span></li>)}</ul> : <p className="empty">None of your jobs yet.</p>;
-                  })()}
-                </>
-              ) : missing}
-            </div>
-          </>
-        );
+        if (id) return robot ? (
+          <RobotPage robot={robot} now={doingNow(robot, tasks, said)} jobs={rows.filter((r) => r.robot?.id === robot.id)}
+            onSkill={(skill) => jobFor(robot.id, skill)} onHelp={() => helpFor(robot.id)}
+            onPower={robot.endpoint || robot.shared ? undefined : (on) => setPower(robot.id, on)}
+            onRemove={robot.endpoint || robot.repo ? () => { removeAgent(robot.id); go("robots"); } : undefined} />
+        ) : <><Head title="Robot" back={{ href: link("robots"), label: "Robots and agents" }} />{missing}</>;
         return (
           <>
-            <Head title="Robots and agents"><a className="btn" href={link("map")}>See them on the map</a></Head>
-            {adding ? <div className="body-pad"><AddAgent key="now" open agents={agents} onAdd={addAgent} /></div> : null}
+            <Head title="Robots and agents">
+              <div className="head-acts">
+                <a className="btn" href={link("map")}><Icon name="map" />See them on the map</a>
+                <button type="button" className="btn primary" onClick={() => setToForm((n) => n + 1)}><Icon name="plus" />Add a robot or agent</button>
+              </div>
+            </Head>
+            {adding ? <div className="body-pad" id="add-robot"><AddAgent key={`now${toForm}`} open agents={agents} onAdd={addAgent} /></div> : null}
             <RobotTable agents={agents} now={(a) => doingNow(a, tasks, said)} />
-            <div className="body-pad">
-              {adding ? null : <AddAgent agents={agents} onAdd={addAgent} />}
+            <div className="body-pad" id={adding ? undefined : "add-robot"}>
+              {adding ? null : <AddAgent key={toForm} open={toForm > 0} agents={agents} onAdd={addAgent} />}
               {sharing ? <ClaimAgent operator={operator} onSignIn={() => void signIn()} busy={authBusy || !!payment} /> : null}
             </div>
           </>
@@ -557,13 +549,7 @@ export default function App() {
           busy={agents.flatMap((agent) => { const now = agent.status === "working" ? doingNow(agent, tasks, said) : null; return now ? [{ agent, now }] : []; })} />;
       }
       case "knowledge": return (
-        <>
-          <Head title="Shared knowledge" />
-          <div className="body-pad">
-            <ContextPanel places={shared.places} observations={shared.observations} simulated={simulated} nameOf={nameOf} />
-            <LearningPanel samples={shared.learning} simulated={simulated.learning} nameOf={nameOf} />
-          </div>
-        </>
+        <Knowledge real={{ places: shared.places, observations: shared.observations, learning: shared.learning }} simulated={simulated} agents={agents} onPractise={practise} />
       );
       case "payments": return (
         <>
@@ -584,7 +570,7 @@ export default function App() {
       case "settings": return (
         <>
           <Head title="Settings" />
-          <SettingsPage settings={settings} onChange={changeSettings} agents={agents} operator={operator} busy={authBusy || !!payment} autoPick={autoPick} at={id}
+          <SettingsPage settings={settings} onChange={changeSettings} operator={operator} busy={authBusy || !!payment} autoPick={autoPick} at={id}
             onSignIn={() => void signIn()} onSignOut={() => setOperator(null)} onDownload={download} onRestart={restart} />
         </>
       );
@@ -649,6 +635,15 @@ export default function App() {
   }
   function connect() { setAdding(true); go("robots"); }
   function helpFor(agentId: string) { setSelectedId(agentId); go("new"); }
+  /** A new job that needs a skill this robot has. A robot never does its own job, so another one asks. */
+  function jobFor(agentId: string, skill: string) {
+    const others = agents.filter((a) => a.id !== agentId && a.status !== "offline");
+    const from = others.find((a) => a.id === NEW_JOB.requester) ?? others[0];
+    if (!from) return setNotice({ text: "Switch on another robot first, so there is someone to ask for." });
+    setSelectedId(from.id);
+    setCapabilityFilter(skill);
+    go("new");
+  }
 
   const connections: [string, string, boolean][] = [
     ["Shared mesh", !online || service === "down" ? "No connection" : service === "checking" ? "Checking" : sharing ? "Connected" : "This browser only", sharing && online && service !== "down"],
@@ -699,11 +694,12 @@ export default function App() {
         ) : null}
       </div>
 
-      <div className={`board${event ? " two" : ""}`}>
-        <Sidebar view={view} id={id} counts={counts} inside={inside} small={!!event} onGo={() => setMenu(false)} />
+      <div className={`board${event ? " two" : ""}${narrow ? " narrow" : ""}`}>
+        <Sidebar view={view} id={id} counts={counts} inside={inside} small={narrow} onGo={() => setMenu(false)} />
+        <SideToggle small={narrow} onToggle={() => (event ? setWideHere(narrow) : changeSettings({ narrow: !narrow }))} />
         {event ? <ActivitySide event={event} items={events} tasks={tasks} /> : null}
         <main className={view === "map" ? "" : "panel"} key={view === "map" ? view : `${view}/${id ?? ""}`}>{screen()}</main>
-        {view === "new" || (view === "messages" && id) ? null : <Command tasks={tasks} agents={agents} offer={settings.offer} shared={sharing && online} onPost={sendQuick} />}
+        {view === "new" || (view === "messages" && id) ? null : <Command tasks={tasks} agents={agents} offer={NEW_JOB.offer} shared={sharing && online} onPost={sendQuick} />}
       </div>
 
       <PhoneTabs view={view} counts={counts} open={menu} onMore={() => setMenu(!menu)} onGo={() => setMenu(false)} />

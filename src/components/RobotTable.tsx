@@ -5,7 +5,7 @@ import { isLive } from "@/lib/mesh";
 import { link } from "@/lib/route";
 import { skillName } from "@/lib/skills";
 import type { Agent } from "@/types";
-import { Badges, Kind } from "./Badges";
+import { Kind } from "./Badges";
 import type { Option } from "./Dropdown";
 import { RobotPic } from "./RobotPic";
 import { Filters } from "./Table";
@@ -13,7 +13,7 @@ import { Filters } from "./Table";
 type Show = "all" | "live" | "free" | "busy" | "off";
 const DOING: Record<Agent["status"], string> = { idle: "Free", negotiating: "Naming a price", working: "On a job", offline: "Switched off" };
 export const doing = (a: Agent) => (a.shared && a.status === "offline" ? "Not connected" : DOING[a.status]);
-const DOT: Record<Agent["status"], "on" | "hot" | "off"> = { idle: "on", negotiating: "hot", working: "hot", offline: "off" };
+export const DOT: Record<Agent["status"], "on" | "hot" | "off"> = { idle: "on", negotiating: "hot", working: "hot", offline: "off" };
 const IN: Record<Show, (a: Agent) => boolean> = {
   all: () => true, live: isLive, free: (a) => a.status === "idle", busy: (a) => a.status === "working" || a.status === "negotiating", off: (a) => a.status === "offline",
 };
@@ -63,24 +63,5 @@ export function RobotTable({ agents, now: nowOf }: { agents: Agent[]; now: Now }
       </table>
       <p className="foot">{shown.length ? <>Showing <b>{shown.length}</b> of <b>{agents.length}</b> robots and agents</> : "Nothing matches. Clear the filter to see them all."}</p>
     </>
-  );
-}
-
-/** One robot: what it is, what it is doing now, and its jobs. */
-export function RobotFacts({ agent: a, now }: { agent: Agent; now: Doing | null }) {
-  return (
-    <div className="robot-facts">
-      <RobotPic agent={a} size={150} />
-      <dl>
-        <div><dt>State</dt><dd><i className={`dot ${DOT[a.status]}`} />{doing(a)}</dd></div>
-        {now ? <div className="now"><dt>Doing now</dt><dd><a href={link("jobs", now.task.id)}>{now.task.title}</a><Said now={now} /></dd></div> : null}
-        <div><dt>Role</dt><dd>{a.role}</dd></div>
-        <div><dt>Made by</dt><dd>{a.maker}</dd></div>
-        <div><dt>Can do</dt><dd>{a.capabilities.map(skillName).join(", ")}</dd></div>
-        <div><dt>Type</dt><dd><Kind agent={a} /></dd></div>
-        {a.record ? <div><dt>Checked</dt><dd>{a.record.signed || a.record.ownerVerified || a.record.makerVerified ? <Badges record={a.record} /> : "Nothing yet"}</dd></div> : null}
-        {a.record ? <div><dt>Paid jobs</dt><dd>{a.record.jobs}</dd></div> : null}
-      </dl>
-    </div>
   );
 }

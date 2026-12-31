@@ -2,14 +2,11 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { parsePi } from "@/lib/mesh";
 import type { AutoPick } from "@/lib/settle";
 import type { Settings, Theme } from "@/lib/settings";
-import type { Agent, Operator } from "@/types";
-import { Dropdown } from "./Dropdown";
-import { robotChoices } from "./RobotTable";
+import type { Operator } from "@/types";
 
 interface Props {
   settings: Settings;
   onChange: (change: Partial<Settings>) => void;
-  agents: Agent[];
   operator: Operator | null;
   busy: boolean;
   /** The server's own limits for robots that RoboMesh picks. Null until it has answered */
@@ -25,7 +22,7 @@ interface Props {
 const dollars = (usd: number, price: number) => `$${usd}, about ${Math.floor(usd / price).toLocaleString("en")} Pi`;
 const THEMES: { id: Theme; label: string }[] = [{ id: "light", label: "Light" }, { id: "dark", label: "Dark" }, { id: "device", label: "Match my device" }];
 
-export function SettingsPage({ settings: s, onChange, agents, operator, busy, autoPick, at, onSignIn, onSignOut, onDownload, onRestart }: Props) {
+export function SettingsPage({ settings: s, onChange, operator, busy, autoPick, at, onSignIn, onSignOut, onDownload, onRestart }: Props) {
   const [sure, setSure] = useState(false);
   useEffect(() => {
     if (!at) return;
@@ -52,9 +49,6 @@ export function SettingsPage({ settings: s, onChange, agents, operator, busy, au
             <p className="hint">1 Pi is about ${autoPick.price.usd.toPrecision(3)}, from {autoPick.price.from.length} price sources that agree. It updates by itself.</p>
           </>
         ) : <p className="hint">Automatic picking is not available on this server right now. You can choose robots yourself.</p>}
-      </Part>
-      <Part title="New jobs" about="What the form starts with. You can still change each job.">
-        <Start settings={s} onChange={onChange} agents={agents} />
       </Part>
       <Part title="Appearance" about="For this dashboard, on this device.">
         <fieldset className="themes" aria-label="Colours">
@@ -129,26 +123,6 @@ function Limits({ settings, onChange }: Pick<Props, "settings" | "onChange">) {
   );
 }
 
-function Start({ settings, onChange, agents }: Pick<Props, "settings" | "onChange" | "agents">) {
-  const [offer, setOffer] = useState(settings.offer.toString());
-  const [requester, setRequester] = useState(agents.some((a) => a.id === settings.requester) ? settings.requester : agents[0].id);
-  const [said, setSaid] = useState<{ text: string; bad?: boolean }>({ text: "" });
-  function save(e: FormEvent) {
-    e.preventDefault();
-    const price = parsePi(offer);
-    if ("error" in price) return setSaid({ text: price.error, bad: true });
-    onChange({ offer: price.value, requester });
-    setSaid({ text: "Saved. New jobs start with this." });
-  }
-  return (
-    <form onSubmit={save} noValidate>
-      <Dropdown id="usual-robot" label="Robot that usually needs help" value={requester} onChange={(id) => { setRequester(id); setSaid({ text: "" }); }}
-        options={robotChoices(agents, true)} />
-      <label className="field">Usual price (Pi)<input value={offer} inputMode="decimal" maxLength={12} onChange={(e) => { setOffer(e.target.value); setSaid({ text: "" }); }} /></label>
-      <Save said={said} label="Save" />
-    </form>
-  );
-}
 const Save = ({ said, label }: { said: { text: string; bad?: boolean }; label: string }) => (
   <div className="save"><button type="submit" className="btn small primary">{label}</button><p role="status" className={said.bad ? "field-error" : "hint"}>{said.text}</p></div>
 );

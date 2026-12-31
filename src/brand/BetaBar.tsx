@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Grip } from "./Grip";
 
 const KEY = "robomesh:beta-bar-closed";
 
@@ -27,9 +28,7 @@ export function BetaBar() {
   return (
     <aside className="beta" aria-label="Announcement">
       <a href="/news/#clear-settling">
-        <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" className="beta-spark">
-          <path d="M8 1v14M1.9 4.5l12.2 7M1.9 11.5l12.2-7" />
-        </svg>
+        <Grip size={18} />
         RoboMesh is in beta
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="beta-arrow">
           <path d="M2.5 8h11M9.5 4l4 4-4 4" />
