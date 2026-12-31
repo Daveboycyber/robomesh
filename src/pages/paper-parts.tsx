@@ -31,10 +31,12 @@ export function Table({ caption, head, rows }: { caption: string; head: string[]
   );
 }
 
-/** Figure 1: the two layers, and what each is responsible for. */
+/** Figure 1: the layers, and what each is responsible for. */
 export function LayersFigure() {
   const bands: [string, string, string[]][] = [
     ["Machines and software", "side", ["ROS 2 robots", "PX4 drones", "A2A agents", "Any web address"]],
+    ["Communication layer", "side", ["Encrypted rooms", "Pairing", "Relay", "Receipts"]],
+    ["Protocol layer", "side", ["Automatic picking", "Spending limits", "Replacement"]],
     ["Coordination layer", "hot", ["Registry", "Matching", "Negotiation", "Signed award", "Signed report", "Records"]],
     ["Settlement layer", "dark", ["Payment lock", "Escrow", "Dispute window", "Split", "Payout queue"]],
     ["Pi Network", "side", ["Sign-in", "Wallet approval", "Transactions"]],
@@ -44,7 +46,7 @@ export function LayersFigure() {
       <div className="bands">
         {bands.map(([name, tone, items]) => <div key={name} className={tone}><strong>{name}</strong><ul>{items.map((x) => <li key={x}>{x}</li>)}</ul></div>)}
       </div>
-      <figcaption>Figure 1. Coordination decides who does the work and at what price. Settlement decides where the money goes. Each can be read, tested and changed on its own.</figcaption>
+      <figcaption>Figure 1. Coordination decides who does the work and at what price. Settlement decides where the money goes. The protocol layer can act for the operator, and the communication layer carries private messages. Each can be read, tested and changed on its own.</figcaption>
     </figure>
   );
 }
@@ -69,11 +71,38 @@ export function StatesFigure() {
           <g className="notes">
             <text x="157" y="40" textAnchor="middle">award</text><text x="355" y="40" textAnchor="middle">report</text>
             <text x="556" y="22" textAnchor="middle">accepted, or 24 h</text><text x="466" y="126">dispute</text>
-            <text x="178" y="134" textAnchor="middle">given back, unpaid</text><text x="70" y="140">cancel</text>
+            <text x="204" y="138" textAnchor="middle">given back, unpaid</text><text x="70" y="140">cancel</text>
           </g>
         </svg>
       </div>
       <figcaption>Figure 2. The life of a task. Work that was paid for and then given back, or never reported with a signature, ends as refunded.</figcaption>
+    </figure>
+  );
+}
+
+/** Figure 3: who is in an encrypted room, and who only carries it. */
+export function RoomFigure() {
+  const box = (x: number, y: number, w: number, name: string, tone = "") => (
+    <g className={tone}><rect x={x} y={y} width={w} height="46" rx="12" /><text x={x + w / 2} y={y + 29} textAnchor="middle">{name}</text></g>
+  );
+  return (
+    <figure className="fig">
+      <div className="fig-scroll">
+        <svg viewBox="0 0 720 236" role="img" aria-label="The operator and the hired robot send encrypted messages through the relay. RoboMesh tells both who is on the job. The pairing code goes from the robot to the operator by phone or in person, outside RoboMesh.">
+          <g className="lines">
+            <path d="M156 101H280" /><path d="M280 113H156" /><path d="M440 101H564" /><path d="M564 113H440" />
+            <path d="M300 200C200 200 100 190 80 134" /><path d="M420 200C520 200 620 190 640 134" />
+            <path d="M640 80C620 20 100 20 80 80" strokeDasharray="6 6" />
+          </g>
+          {box(4, 84, 148, "Operator")}{box(284, 84, 152, "Relay", "end")}{box(568, 84, 148, "Robot")}{box(304, 177, 112, "RoboMesh", "good")}
+          <g className="notes">
+            <text x="360" y="22" textAnchor="middle">pairing code, by phone or in person</text>
+            <text x="218" y="92" textAnchor="middle">encrypted</text><text x="502" y="92" textAnchor="middle">encrypted</text>
+            <text x="172" y="222" textAnchor="middle">badge</text><text x="548" y="222" textAnchor="middle">badge</text>
+          </g>
+        </svg>
+      </div>
+      <figcaption>Figure 3. The relay carries messages it cannot read. RoboMesh says who is on the job, and never sees the pairing code.</figcaption>
     </figure>
   );
 }

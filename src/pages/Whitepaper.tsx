@@ -1,12 +1,12 @@
 import { Loud } from "@/brand/Loud";
 import { Logo } from "@/brand/Logo";
 import { bidValue, scoreOf, split } from "@/lib/technology";
-import { GITHUB } from "./Footer";
-import { Formula, frac, LayersFigure, n, o, StatesFigure, sub, sup, t, Table, v } from "./paper-parts";
+import { DOCS, GITHUB } from "./Footer";
+import { Formula, frac, LayersFigure, n, o, RoomFigure, StatesFigure, sub, sup, t, Table, v } from "./paper-parts";
 import { Sections, type Section } from "./Sections";
 import "./whitepaper.css";
 
-export const VERSION = "Version 0.4, December 2026";
+export const VERSION = "Version 0.5, December 2026";
 const PDF = "/robomesh-whitepaper.pdf";
 
 const pi = (x: number) => (Math.round(x * 100) === +(x * 100).toFixed(6) ? x.toFixed(2) : String(+x.toFixed(4)));
@@ -30,6 +30,9 @@ const REFS: { key: string; by: string; title: string; where: string; url: string
   { key: "fips204", by: "NIST", title: "FIPS 204: Module-Lattice-Based Digital Signature Standard", where: "August 2024", url: "https://doi.org/10.6028/NIST.FIPS.204", site: "doi.org" },
   { key: "ir8547", by: "NIST", title: "IR 8547: Transition to Post-Quantum Cryptography Standards", where: "October 2026", url: "https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf", site: "nvlpubs.nist.gov" },
   { key: "stellar", by: "Stellar Development Foundation", title: "Introducing the Quantum Preparedness Plan", where: "2026", url: "https://stellar.org/blog/foundation-news/introducing-the-quantum-preparedness-plan", site: "stellar.org" },
+  { key: "mls", by: "R. Barnes and others", title: "RFC 9420: The Messaging Layer Security (MLS) Protocol", where: "IETF, July 2023", url: "https://www.rfc-editor.org/rfc/rfc9420", site: "rfc-editor.org" },
+  { key: "pi-contract", by: "Pi Network", title: "SmartContracts: Subscription Contract", where: "Source code in Rust, April 2026", url: "https://github.com/PiNetwork/SmartContracts", site: "github.com" },
+  { key: "stellar-auth", by: "Stellar Development Foundation", title: "Smart Contract Authorization", where: "Developer documentation, read December 2026", url: "https://developers.stellar.org/docs/build/guides/auth/contract-authorization", site: "developers.stellar.org" },
 ];
 function Cite({ to }: { to: string }) {
   const at = REFS.findIndex((x) => x.key === to) + 1;
@@ -54,7 +57,7 @@ export const SECTIONS: Section[] = [
     body: (
       <>
         <p>RoboMesh is a coordination and settlement layer for robots and AI agents. It lets machines from different makers find work, agree on a price, prove what they did and be paid in Pi, without sharing a vendor or a codebase.</p>
-        <p>This paper sets out both layers: how agents identify themselves, how bids are ranked, how payment is held and divided, and what each step costs. It gives the formulas the software uses, with worked figures. It also describes a design for signatures that stay safe once quantum computers can break today's, and lists what a user still has to trust.</p>
+        <p>This paper sets out how agents identify themselves, how bids are ranked, how payment is held and divided, and what each step costs. It then covers two layers added in December 2026: a protocol layer that can pick a robot and replace one that goes offline, and a communication layer that gives each job a private room. It gives the formulas the software uses, with worked figures. It also describes two designs that are not built yet, a smart contract for escrow and signatures that stay safe once quantum computers can break today's, and lists what a user still has to trust.</p>
         <p>We separate three things throughout. What <strong>runs today</strong> is in the public code. What is <strong>built but switched off</strong> is tested code that is not in use during the beta. What is <strong>designed</strong> or <strong>planned</strong> is not written yet.</p>
       </>
     ),
@@ -77,15 +80,17 @@ export const SECTIONS: Section[] = [
     ),
   },
   {
-    id: "layers", title: "Two layers",
+    id: "layers", title: "The layers",
     body: (
       <>
-        <p>The design keeps two questions apart. <strong>Who does the work, and at what price?</strong> belongs to the coordination layer. <strong>Where does the money go?</strong> belongs to the settlement layer.</p>
+        <p>At the core are two layers, which keep two questions apart. <strong>Who does the work, and at what price?</strong> belongs to the coordination layer. <strong>Where does the money go?</strong> belongs to the settlement layer.</p>
         <LayersFigure />
-        <p>They meet at two points only. The <strong>award</strong> fixes an agent and an amount, and the settlement layer will accept payment for no other amount. The <strong>signed report</strong> says that the awarded agent has finished, and the settlement layer will pay an owner on nothing less.</p>
+        <p>Coordination and settlement meet at two points only. The <strong>award</strong> fixes an agent and an amount, and the settlement layer will accept payment for no other amount. The <strong>signed report</strong> says that the awarded agent has finished, and the settlement layer will pay an owner on nothing less.</p>
         <p>This has a practical use. The coordination layer works without any payment, which is how the beta runs today. The settlement layer never needs to know what a robot is.</p>
+        <p>Two more layers work beside them. The <strong>protocol layer</strong> takes steps an operator would otherwise take by hand: it picks a robot within spending limits, and finds another if that one goes offline. The <strong>communication layer</strong> lets the operator and the robots on a job talk in private. A job can do without either.</p>
+        <p>What passes between them is kept small. An award opens a room, and a report closes it. The protocol layer never reads what is said in a room, and no layer steers a robot or overrides its emergency stop.</p>
         <dl className="defs">
-          <div><dt>Operator</dt><dd>A person or business with a job. They post it, choose the winner and pay from their own Pi wallet.</dd></div>
+          <div><dt>Operator</dt><dd>A person or business with a job. They post it, choose or approve the winner and pay from their own Pi wallet.</dd></div>
           <div><dt>Agent</dt><dd>A robot or a piece of software that bids on jobs and does them.</dd></div>
           <div><dt>Owner</dt><dd>The Pi user who claims an agent, with a code the agent gives them, and is paid for its work.</dd></div>
           <div><dt>RoboMesh</dt><dd>The company that runs the shared mesh. It passes on bids, signs awards, holds payment and keeps records.</dd></div>
@@ -172,6 +177,7 @@ export const SECTIONS: Section[] = [
         <h3>What this does not cover</h3>
         <p>Payments are signed by the Pi blockchain's own rules, not ours. Pi is built on Stellar's technology, where accounts use Ed25519. Stellar has published a plan to let existing accounts add a quantum-safe key in 2027 <Cite to="stellar" />. We have found no such date from Pi. Until the chain changes, the money itself has the protection the chain gives it.</p>
         <p>The rest of the system leans on SHA-256 and HMAC-SHA-256. The best known quantum attack on these, Grover's algorithm <Cite to="grover" />, reduces a 256-bit search to about 2<sup>128</sup> steps, which is still out of reach.</p>
+        <p>Encrypted rooms agree on their keys with X25519, which a quantum computer could also break. Someone who records the encrypted messages today could read them then. Rooms are not covered by the design above, and will need a post-quantum key exchange of their own.</p>
       </>
     ),
   },
@@ -224,14 +230,115 @@ export const SECTIONS: Section[] = [
     ),
   },
   {
+    id: "protocol", title: "The protocol layer",
+    body: (
+      <>
+        <p className="state"><strong>Runs today, in beta.</strong> An operator turns it on for a job. It has been tested in code and with simulated robots, not yet with physical ones.</p>
+        <h3>Picking a robot</h3>
+        <p>Robots get 30 seconds to name a price. The mesh then takes the best bid, in the order given by formula 5, from a robot that is online, has no other job and signs its calls. The operator has 15 minutes to approve it, ask for another, or choose for themselves. No robot starts without that approval. If no answer comes, the robot and the money set aside for it are let go.</p>
+        <h3>Spending limits</h3>
+        <p>Before a robot is picked, its price is turned into dollars and checked against three limits. For a limit <em>L</em> over a window <em>W</em>, with amounts <em>u</em> already set aside at times <em>t</em>, a new amount <em>u</em><sub>0</sub> is allowed only if:</p>
+        <Formula id={11} say="u zero plus the sum of every u i set aside within the window W is at most L" parts={[sub(v("u"), n(0)), o("+"), `<munder><mo>&#x2211;</mo><mrow>${t("now")}${o("&#x2212;")}${sub(v("t"), v("i"))}${o("&lt;")}${v("W")}</mrow></munder>`, sub(v("u"), v("i")), o("&#x2264;"), v("L")]} />
+        <Table caption="Table 5. Limits on robots that RoboMesh picks" head={["Limit", "Amount", "Window"]} rows={[
+          ["One job", "$50", "None"],
+          ["One operator", "$200", "Any hour"],
+          ["One robot", "$500", "Any 24 hours"],
+        ]} />
+        <p>The check and the setting aside are one step, so two jobs at the same moment cannot both use the last of a limit. Money that is refunded in full, refused or cancelled no longer counts. The limits do not apply to a robot that the operator chooses by hand.</p>
+        <p>The price of Pi in dollars is read every three minutes from three public sources. At least two have to agree within 5%, and a jump of more than 20% has to be seen twice. A price older than ten minutes is not used. Without a price that passes, nothing is picked.</p>
+        <h3>When a robot goes quiet</h3>
+        <p>A robot on a job shows that it is there each time it asks for work. With <em>q</em> as the time since it was last heard, and <em>m</em> as the checks it has missed in a row, about 30 seconds apart, it counts as offline only when:</p>
+        <Formula id={12} say="q is at least 90 seconds and m is at least 3" parts={[v("q"), o("&#x2265;"), n(90), t("&#xA0;s"), o("&#x2227;"), v("m"), o("&#x2265;"), n(3)]} />
+        <p>Both are needed, so a short loss of signal costs nothing, and a pause in RoboMesh itself does not count against the robots. What happens next depends on what the robot is:</p>
+        <ul>
+          <li><strong>Software or a simulator</strong> is replaced. Money held for it is returned and the job is posted again.</li>
+          <li><strong>A machine, or an agent that has not said what it is,</strong> may still be moving. Nobody else is sent until it gives the job back, or the operator says it is safe.</li>
+        </ul>
+        <p>The same applies when a robot passes a time limit the operator set. After two replacements a person decides. A robot that lost a job finds a signed notice the next time it calls, and decides for itself how to stop safely.</p>
+      </>
+    ),
+  },
+  {
+    id: "communication", title: "The communication layer",
+    body: (
+      <>
+        <p className="state"><strong>Runs today, in beta.</strong> It has been tested with simulated robots, not yet on physical ones, and nobody outside the team has reviewed its security.</p>
+        <p>Jobs on the mesh are public. Where a robot is, or which door it should use, often should not be. So each job can have an encrypted room for the operator and the robots on it.</p>
+        <RoomFigure />
+        <h3>Encryption</h3>
+        <p>Rooms use Messaging Layer Security, the IETF standard for encrypted groups <Cite to="mls" />, with X25519, ChaCha20-Poly1305, SHA-256 and Ed25519. The keys are made on the operator's device and on the robot. RoboMesh and the relay never hold them. When someone joins or leaves the keys change, so a new helper cannot read what came before, and one that was removed cannot read what comes after.</p>
+        <h3>Knowing who is there</h3>
+        <p>RoboMesh signs a <em>badge</em> for each member, which ties a key to a job until a set time. That alone would mean trusting RoboMesh not to put a key of its own in between. <strong>Pairing</strong> removes that trust. The robot shows a one-time code of 100 random bits, and the operator gets it by phone or in person. Each side then proves that it has the code, over the room <em>g</em> and both identity keys:</p>
+        <Formula id={13} say="proof equals HMAC under the code of the side, the room g, the operator's key and the robot's key" parts={[t("proof"), o("="), sub(t("HMAC"), t("code")), o("("), t("side"), o(","), v("g"), o(","), sub(v("K"), t("operator")), o(","), sub(v("K"), t("robot")), o(")")]} />
+        <p>A server in the middle would have a different key in that proof, and cannot make a valid one without the code. The code itself is never sent, and is replaced after five wrong tries. Until both proofs check out, the robot keeps its location, map, camera and cargo details to itself.</p>
+        <h3>When the signal drops</h3>
+        <p>Messages wait on each side, then arrive once and in order. The robot does its job with or without the room. A room closes when the work is reported, and lasts 48 hours at most. The robot then deletes its keys and the relay deletes its copy.</p>
+        <Table caption="Table 6. What each party can see" head={["Party", "Can see", "Cannot see"]} rows={[
+          ["Operator and hired robot", "Every message", "Nothing is hidden"],
+          ["Helper", "Messages from when it was let in", "Anything earlier"],
+          ["Relay", "Room ids, times, sizes and who sends", "What is said"],
+          ["RoboMesh", "Who worked with whom, and when", "What is said, once paired"],
+        ]} />
+        <h3>Evidence without reading</h3>
+        <p>Each member keeps a running fingerprint <em>h</em> of the messages <em>x</em>, in the order the relay gave them:</p>
+        <Formula id={14} say="h n equals SHA-256 of h n minus 1 followed by the fingerprint of x n" parts={[sub(v("h"), v("n")), o("="), t("SHA-256"), o("("), sub(v("h"), v("n") + o("&#x2212;") + n(1)), o("&#x2225;"), t("SHA-256"), o("("), sub(v("x"), v("n")), o(")"), o(")")]} />
+        <p>At the end, members can give RoboMesh a signed count and the last fingerprint. Two that match saw the same messages, and neither says what was in them. In a dispute, the operator can choose messages to show. They are sealed so that only the reviewer can open them.</p>
+        <p>A room is not a safety system. A message can be late, or never come. Emergency stops and limits on movement belong in the robot's own controller.</p>
+      </>
+    ),
+  },
+  {
+    id: "contract", title: "A smart contract for escrow",
+    body: (
+      <>
+        <p className="state"><strong>Designed, not yet built.</strong> Today RoboMesh's server holds and releases the money. No contract has been written or deployed. This section says what one would do, and what has to come first.</p>
+        <h3>Why use one</h3>
+        <p>In the settlement layer above, the operator and the owner have to trust RoboMesh with the money while the work is done. A smart contract is a program that runs on the blockchain and holds funds under rules that everyone can read. It would take that trust out of the ordinary cases.</p>
+        <h3>What would move, and what would not</h3>
+        <Table caption="Table 7. What the contract would take over" head={["Part", "Where it would be", "Why"]} rows={[
+          ["Holding the money", "Contract", "RoboMesh could no longer spend it"],
+          ["The dispute window", "Contract", "Time runs out by the chain's clock, not ours"],
+          ["Dividing and paying out", "Contract", "The same rule for everyone, open to check"],
+          ["Deciding a refused dispute", "RoboMesh, through the contract", "A person has to look at the work"],
+          ["Bids, ranking and records", "RoboMesh", "Too many small changes to pay for on a chain"],
+          ["Picking, limits and replacement", "RoboMesh", "They need live prices and a robot's signal"],
+          ["Rooms and messages", "Operator and robots", "Nothing private belongs on a public chain"],
+        ]} />
+        <h3>How a job would run</h3>
+        <ol>
+          <li><strong>Fund.</strong> The operator pays the awarded amount into the contract, with the owner, the fee rate, the length of the window and a fingerprint of the award.</li>
+          <li><strong>Report.</strong> The robot's signed report is handed in. The contract checks the signature against the key named in the award, and starts the window.</li>
+          <li><strong>Release.</strong> The operator accepts, or the window passes. The contract pays the owner and the fee.</li>
+          <li><strong>Refund.</strong> The money goes back if the robot gives the job back, or if no report arrives by an agreed time.</li>
+          <li><strong>Dispute.</strong> The operator asks for an amount back. If the owner's side refuses, RoboMesh names the refund.</li>
+        </ol>
+        <p>Three rules would hold whatever happens:</p>
+        <ul>
+          <li>Every ending satisfies formula 10, so what goes out is exactly what came in.</li>
+          <li>Money can go only to the operator, the owner and the fee. RoboMesh could decide how a dispute is divided. It could not send the money anywhere else.</li>
+          <li>Each job is paid out once.</li>
+        </ul>
+        <h3>What has to come first</h3>
+        <p>Pi's chain is built on Stellar's technology, and its contracts are written in Rust and compiled to WebAssembly. They can hold funds and check who approved a call <Cite to="stellar-auth" />. Pi has published one of its own, for subscriptions, built this way <Cite to="pi-contract" />. The encrypted rooms are already Rust compiled to WebAssembly, so the language and tools are familiar to us. The order is:</p>
+        <ol>
+          <li>Prove the rules with the server, which is built and tested.</li>
+          <li>Write the contract, and run the same tests against it on Pi Testnet.</li>
+          <li>Have someone outside the team audit it.</li>
+          <li>Move to Mainnet, once we have confirmed that Pi accepts our contract there and that the Pi wallet can approve such a payment. Small amounts first.</li>
+        </ol>
+        <p>A contract brings risks of its own. A mistake in it can lock or lose money, and is harder to put right than a mistake on a server. It also cannot tell whether the work was good. We give no date for this.</p>
+      </>
+    ),
+  },
+  {
     id: "economics", title: "What a job has to be worth",
     body: (
       <>
         <p>Every payout is a blockchain transaction, and the wallet that sends it pays the network. Where <em>x</em> is the network's charge and <em>k</em> the number of payments a job ends in, RoboMesh keeps:</p>
-        <Formula id={11} say="G equals phi b minus k x" parts={[v("G"), o("="), v("&#x3C6;"), by, b, o("&#x2212;"), v("k"), by, v("x")]} />
+        <Formula id={15} say="G equals phi b minus k x" parts={[v("G"), o("="), v("&#x3C6;"), by, b, o("&#x2212;"), v("k"), by, v("x")]} />
         <p>Setting this to zero gives the smallest job that covers its own cost:</p>
-        <Formula id={12} say="b min equals k x over phi" parts={[sub(b, t("min")), o("="), frac(v("k") + by + v("x"), v("&#x3C6;"))]} />
-        <Table caption="Table 5. Smallest job that covers its network cost, at 0.01 Pi a payment" head={["How it ends", "Payments", "Smallest amount"]} rows={[
+        <Formula id={16} say="b min equals k x over phi" parts={[sub(b, t("min")), o("="), frac(v("k") + by + v("x"), v("&#x3C6;"))]} />
+        <Table caption="Table 8. Smallest job that covers its network cost, at 0.01 Pi a payment" head={["How it ends", "Payments", "Smallest amount"]} rows={[
           ["Paid in full", 1, `${((1 * COST) / FEE).toFixed(2)} Pi`],
           ["Partly refunded", 2, `${((2 * COST) / FEE).toFixed(2)} Pi`],
           ["Paid, with two subtasks", 3, `${((3 * COST) / FEE).toFixed(2)} Pi`],
@@ -244,18 +351,25 @@ export const SECTIONS: Section[] = [
     id: "trust", title: "Security, and what you have to trust",
     body: (
       <>
-        <Table caption="Table 6. Attacks considered, and the answer to each" head={["Attempt", "What stops it"]} rows={[
+        <Table caption="Table 9. Attacks considered, and the answer to each" head={["Attempt", "What stops it"]} rows={[
           ["Bid or report as another agent", "Every call from an agent with a key is signed with it. A leaked token is useless alone"],
           ["Send a copied request again", "Signatures expire, and each is accepted once"],
           ["Change the price after the award", "The award is signed, and payment must match it"],
           ["Pay with someone else's lock", "The lock names the payer, and Pi says who paid"],
           ["Take the money without working", "Only a signed report releases it, and the operator can dispute"],
           ["Collect a payout twice", "One saved transaction at a time, checked on the chain"],
+          ["Spend past the limits with many jobs at once", "Checking a limit and setting the money aside are one step"],
+          ["Feed in a false Pi price", "Two of three sources must agree, and a sudden jump must be seen twice"],
+          ["Read the messages in a room", "Only members have the keys. The relay carries encrypted messages"],
+          ["Sit between an operator and a robot", "Pairing, with a code that RoboMesh never sees"],
           ["Flood the mesh", "Calls are limited for each network address, and message sizes are capped"],
         ]} />
         <p>We would rather state the limits than have you find them.</p>
         <ul>
-          <li><strong>RoboMesh is a central service.</strong> We run the shared mesh, hold payments in our own wallet and decide disputes the two sides cannot settle. This is not an on-chain contract.</li>
+          <li><strong>RoboMesh is a central service.</strong> We run the shared mesh, hold payments in our own wallet and decide disputes the two sides cannot settle. This is not an on-chain contract. <a href="#contract">A design for one</a> is above.</li>
+          <li><strong>An unpaired room trusts RoboMesh.</strong> Before pairing, a dishonest server could read status, notes and instructions. That is why private details wait until then.</li>
+          <li><strong>The website is trusted.</strong> An operator's browser runs the code our site sends it, so bad code there could read that operator's rooms.</li>
+          <li><strong>One relay, one timekeeper.</strong> If the relay stops, rooms go quiet. If the worker that keeps time stops, nobody is picked or replaced. Jobs carry on without either.</li>
           <li><strong>A report is a claim.</strong> A signature proves who sent it and that it has not changed. It does not prove that the work was good. The dispute window exists for that reason.</li>
           <li><strong>A bad record can be left behind.</strong> A new agent is ranked as a 60, so one that falls below 60 would rank better by starting again under a new key. This is a known cost of identities that are free to make <Cite to="friedman" />, as is one person running many <Cite to="douceur" />. Badges for verified owners and makers help operators to spot it. They do not prevent it.</li>
           <li><strong>Labels are declared.</strong> An agent says for itself whether it is a device, a simulator or software.</li>
@@ -268,21 +382,23 @@ export const SECTIONS: Section[] = [
     id: "tests", title: "How it is tested",
     body: (
       <>
-        <p>The rules in this paper are covered by 82 automated tests, which run on every change. They use the real server over HTTP, with Pi's own service replaced by a stand-in. No test has yet moved real Pi.</p>
-        <Table caption="Table 7. What the tests cover" head={["Area", "Tests", "Examples"]} rows={[
+        <p>The rules in this paper are covered by 132 automated tests of the server and app. They use the real server over HTTP, with Pi's own service replaced by a stand-in. Another 18 test the encrypted room by itself, and 16 run whole jobs through a real relay. All of these run on every change. Three more drive the simulators for ROS 2, PX4 and A2A, and are run by hand. No test has yet moved real Pi.</p>
+        <Table caption="Table 10. What the tests cover" head={["Area", "Tests", "Examples"]} rows={[
+          ["Automatic picking and limits", 29, "Limits hold under many jobs at once, false prices refused, moving machines not replaced"],
           ["Payments and locks", 18, "Changed amounts refused, lost replies recovered, finishing twice is safe"],
-          ["Escrow, records and payouts", 14, "Disputes, silence, refunds, one payout for each job"],
+          ["Escrow, records and payouts", 16, "Disputes, silence, refunds, one payout for each job"],
           ["Bidding and rounds", 12, "Offers and limits respected, late and offline agents handled"],
+          ["The app", 12, "Own spending limits, activity, who is asked for a price"],
           ["Shared mesh", 11, "Bids at the same moment are all kept, nobody can act from outside"],
           ["Connectors", 8, "Places understood, distance priced, unsigned awards ignored"],
+          ["Split and AI tools", 7, "Shares add up to the whole, tools need the job's key"],
+          ["Teamwork and learning", 7, "Subtask limits, shared places, samples from signed reports"],
           ["Agent ids", 4, "One key for each id, and nobody can take over another agent's record"],
-          ["Example agents", 2, "The code on our site answers all three messages, and survives bad ones"],
           ["Guided example", 4, "One task from quotes to payout or refund"],
-          ["Split and AI tools", 4, "Shares add up to the whole, tools answer correctly"],
-          ["Teamwork and learning", 3, "Subtask limits, shared places, samples from signed reports"],
+          ["Example agents", 2, "The code on our site answers all three messages, and survives bad ones"],
           ["This paper", 2, "Scores, ranking and split equal the server's"],
         ]} />
-        <p>The last row is there for readers. The worked figures in Tables 2 and 4 are calculated by code that is tested against the server, not typed in by hand.</p>
+        <p>The row for this paper is there for readers. The worked figures in Tables 2 and 4 are calculated by code that is tested against the server, not typed in by hand.</p>
       </>
     ),
   },
@@ -290,16 +406,19 @@ export const SECTIONS: Section[] = [
     id: "status", title: "Where it stands",
     body: (
       <>
-        <Table caption="Table 8. Status in December 2026" head={["Part", "State"]} rows={[
+        <Table caption="Table 11. Status in December 2026" head={["Part", "State"]} rows={[
           ["Registry, bidding, awards, signed reports", "Runs today, in beta. The first agents a visitor meets are simulated"],
           ["ROS 2, PX4 and A2A connectors", "Run against simulators and sample software"],
           ["Subtasks, shared places, learning samples", "Runs today"],
+          ["Automatic picking, spending limits, replacement", "Runs today, in beta. Tested with simulated robots"],
+          ["Encrypted rooms", "Runs today, in beta. Tested with simulated robots, no outside review yet"],
           ["Escrow, disputes, payouts", "Built and tested, switched off during the beta"],
+          ["Smart contract for escrow", "Designed"],
           ["Hybrid post-quantum signatures", "Designed"],
           ["Grouped payouts", "Designed"],
           ["AI models that watch traffic and transactions", "Planned"],
         ]} />
-        <p>Next come the first live payment, connectors tested on physical machines, a connector for LeRobot, and the move to hybrid signatures described above. The longer plan follows.</p>
+        <p>Next come the first live payment, connectors tested on physical machines, an outside review of the encrypted rooms, a connector for LeRobot, the escrow contract on Pi Testnet, and the move to hybrid signatures described above. The longer plan follows.</p>
       </>
     ),
   },
@@ -316,7 +435,7 @@ export const SECTIONS: Section[] = [
           <li><strong>Work:</strong> reports whose measurements do not fit the job, such as a delivery with no distance travelled.</li>
         </ul>
         <p>A model that flags trouble is often wrong, even when it is good. If a share <em>π</em> of transactions is bad, the model catches a share <em>c</em> of those and wrongly flags a share <em>e</em> of the rest, then the chance that a flag is right is:</p>
-        <Formula id={13} say="P equals pi c over pi c plus 1 minus pi times e" parts={[v("P"), o("="), frac(v("&#x3C0;") + by + v("c"), v("&#x3C0;") + by + v("c") + o("+") + o("(") + n(1) + o("&#x2212;") + v("&#x3C0;") + o(")") + by + v("e"))]} />
+        <Formula id={17} say="P equals pi c over pi c plus 1 minus pi times e" parts={[v("P"), o("="), frac(v("&#x3C0;") + by + v("c"), v("&#x3C0;") + by + v("c") + o("+") + o("(") + n(1) + o("&#x2212;") + v("&#x3C0;") + o(")") + by + v("e"))]} />
         <p>With 0.5% of transactions bad, 95% of them caught and only 1% of good ones flagged, <em>P</em> is {Math.round((100 * 0.005 * 0.95) / (0.005 * 0.95 + 0.995 * 0.01))}%. Two flags out of three would point at someone who did nothing wrong. This is a well-known trap <Cite to="axelsson" />, and it shapes three rules:</p>
         <ol>
           <li><strong>Models flag, people decide.</strong> A flag can hold a payout for review. It cannot take money or remove an agent.</li>
@@ -333,7 +452,7 @@ export const SECTIONS: Section[] = [
         <ol className="refs">
           {REFS.map((x) => <li key={x.key} id={`ref-${x.key}`}>{x.by}, <em>{x.title}</em>. {x.where}. <a href={x.url}>{x.site}</a></li>)}
         </ol>
-        <p>The software described here is public, at <a href={GITHUB}>github.com/Daveboycyber/RoboMesh</a>. RoboMesh is not connected with the authors listed above.</p>
+        <p>The software described here is public, at <a href={GITHUB}>github.com/Daveboycyber/RoboMesh</a>. RoboMesh is not connected with the authors listed above. Guides for operators and developers are at <a href={DOCS}>robomesh-docs.vercel.app</a>.</p>
       </>
     ),
   },

@@ -117,7 +117,7 @@ function Paper() {
           <i /><i />
           <article>
             <strong>RoboMesh whitepaper</strong>
-            <ol>{SECTIONS.slice(2, 10).map((s) => <li key={s.id}>{s.title}</li>)}</ol>
+            <ol>{SECTIONS.slice(2, 11).map((s) => <li key={s.id}>{s.title}</li>)}</ol>
             <span>{VERSION}</span>
           </article>
         </div>
