@@ -28,7 +28,7 @@ import { askForBid, readCard, tellAwarded } from "@/lib/agentLink";
 import * as mesh from "@/lib/mesh";
 import { SANDBOX } from "@/lib/pi";
 import { checkReadiness, type AutoPick } from "@/lib/settle";
-import { loadSettings, overLimit, saveSettings, type Settings } from "@/lib/settings";
+import { loadSettings, overLimit, promised, saveSettings, startOfDay, type Settings } from "@/lib/settings";
 import { changeColours, useTheme } from "@/lib/theme";
 import { startAuto, type Action } from "@/lib/sharedMesh";
 import { loadDemo, saveDemo, type Demo } from "@/lib/storage";
@@ -361,8 +361,8 @@ export default function App() {
   const yours = rows.filter((r) => r.group === "yours");
   const counts = { jobs: yours.length, messages: asks.length };
   const todos: Todo[] = [
-    ...asks.map((t) => ({ key: `room-${t.id}`, title: t.title, text: roomAsks[t.id]!, href: link("messages", t.id) })),
-    ...yours.map((r) => ({ key: r.task.id, title: r.task.title, text: r.text, href: link("jobs", r.task.id) })),
+    ...asks.map((t) => ({ key: `room-${t.id}`, title: t.title, text: roomAsks[t.id]!, href: link("messages", t.id), icon: "messages" as const })),
+    ...yours.map((r) => ({ key: r.task.id, title: r.task.title, text: r.text, href: link("jobs", r.task.id), icon: "jobs" as const })),
   ];
   const inside: Partial<Record<"jobs" | "robots" | "messages", Inside[]>> = {
     jobs: rows.filter((r) => r.group !== "done").slice(0, 5).map((r) => ({ id: r.task.id, label: r.task.title, dot: r.group === "yours" ? "hot" : "on" })),
@@ -584,7 +584,7 @@ export default function App() {
       case "settings": return (
         <>
           <Head title="Settings" />
-          <SettingsPage settings={settings} onChange={changeSettings} agents={agents} operator={operator} busy={authBusy || !!payment} autoPick={autoPick}
+          <SettingsPage settings={settings} onChange={changeSettings} agents={agents} operator={operator} busy={authBusy || !!payment} autoPick={autoPick} at={id}
             onSignIn={() => void signIn()} onSignOut={() => setOperator(null)} onDownload={download} onRestart={restart} />
         </>
       );
@@ -667,7 +667,7 @@ export default function App() {
             <BetaBar />
             {SANDBOX ? <span className="state">Pi test network</span> : null}
             <Bell todos={todos} paused={settings.paused} />
-            <Account operator={operator} busy={authBusy || !!payment} theme={settings.theme} connections={connections}
+            <Account operator={operator} busy={authBusy || !!payment} theme={settings.theme} today={promised(tasks, startOfDay())} connections={connections}
               onTheme={(next) => changeSettings({ theme: next })} onSignIn={() => void signIn()} onSignOut={() => setOperator(null)} />
           </div>
         </header>
