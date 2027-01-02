@@ -9,6 +9,7 @@ import "@fontsource/poppins/700.css";
 import "@fontsource-variable/archivo/wdth.css";
 import "./styles/brand.css";
 import "./styles/app.css";
+import "./styles/sim-wallet.css";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { loadPi } from "./lib/pi";
 
@@ -20,5 +21,5 @@ createRoot(document.getElementById("root")!).render(
     <ErrorBoundary>
       <App />
     </ErrorBoundary>
-  </StrictMode>
+  </StrictMode>,
 );
