@@ -28,7 +28,7 @@ export function begin(task: Task, agents: Agent[], now = Date.now()): Task {
   if (task.status !== "working" || task.part || !worker || isLive(worker)) return task;
   const at = agents.find((a) => a.id === task.requesterId) ?? worker;
   const where = /\b(?:dock|gate|hall|bay|aisle|room|field|roof|floor|site|lab|warehouse)(?:\s+(?:\d+|[A-Z]))?\b/i.exec(task.title)?.[0];
-  const place = { name: where ? where[0].toUpperCase() + where.slice(1) : `${at.name}'s spot`, x: Math.round(at.x), y: Math.round(at.y), at: now };
+  const place = { name: where ? where[0].toUpperCase() + where.slice(1) : `${at.name}'s spot`, x: Math.round(at.x), y: Math.round(at.y), at: now, by: worker.name };
   const started: Task = { ...task, place, history: [...task.history, says("team", `${worker.name} shared a place: ${place.name}`, task.round)] };
 
   // One level only, never itself, and never for more than the job pays.
@@ -39,7 +39,7 @@ export function begin(task: Task, agents: Agent[], now = Date.now()): Task {
     const helper = free.find((a) => a.capabilities.some((c) => c.toLowerCase().includes(skill)));
     if (!helper) continue;
     return {
-      ...started, part: { title, found, agentId: helper.id, amount, doneAt: now + PART_MS, state: "working" },
+      ...started, part: { title, found, agentId: helper.id, name: helper.name, amount, doneAt: now + PART_MS, state: "working" },
       history: [...started.history, says("team", `${worker.name} hired ${helper.name} for ${amount.toFixed(2)} Pi: ${title.toLowerCase()}`, task.round)],
     };
   }

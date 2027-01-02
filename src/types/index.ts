@@ -122,9 +122,9 @@ export interface Task {
   awardedTo?: string;
   proof?: Proof;
   /** Part of the job that a simulated robot hired another for. Real subtasks are on the shared mesh. */
-  part?: { title: string; found: string; agentId: string; amount: number; doneAt: number; state: "working" | "done" | "dropped" };
+  part?: { title: string; found: string; agentId: string; name?: string; amount: number; doneAt: number; state: "working" | "done" | "dropped" };
   /** Where a simulated robot said it is working */
-  place?: { name: string; x: number; y: number; at: number };
+  place?: { name: string; x: number; y: number; at: number; by?: string };
   /** Its id on the shared mesh, and the key that lets this browser change it there */
   shared?: { id: string; key: string };
   createdAt: number;
