@@ -11,7 +11,8 @@ const idle = seedAgents.map((a) => ({ ...a, status: "idle" }));
 
 test("a practice room goes from joining to closing, and keeps the real room's rules", async () => {
   let now = 1000;
-  const task = teamwork.begin(mesh.award(guidedExample(), "forge", idle), idle, now), helper = task.part.agentId;
+  const aerial = { ...guidedExample(), id: "air-1", title: "Survey the roof from the air", amount: 2 };
+  const task = teamwork.begin(mesh.award(aerial, "forge", idle), idle, now), helper = task.part.agentId;
   assert.ok(hasRoom(task, idle, false), "needs no relay");
   const room = new SimRoom(task, () => now), view = () => room.read().view;
   const pass = (ms) => { now += ms; room.tick(); };

@@ -1,7 +1,8 @@
 /**
  * What agents do for each other, acted out for simulated ones the way it goes on the shared mesh
- * (server/mesh): the robot that won hires another for part of the job, tells others where it is
- * working and what it found, and its report is kept for learning. Nothing here is sent anywhere.
+ * (server/mesh): the robot that won may hire another for part of the job when the job needs a
+ * skill it does not have, tells others where it is working and what it found, and its report is
+ * kept for learning. Nothing here is sent anywhere.
  */
 import type { Agent, Task } from "@/types";
 import { isLive, MIN_PI, says } from "./mesh";
@@ -12,15 +13,37 @@ const PART_MS = 6000;
 /** The share of the price that goes to the hired robot. */
 const SHARE = 0.25;
 
-/** Who is worth hiring, for what, and what they notice while they do it. The first that is free is hired. */
-const HELP: { skill: string; title: string; found: string }[] = [
-  { skill: "aerial", title: "Look over the area from the air", found: "Seen from above: the way is clear" },
-  { skill: "inspect", title: "Check the finished work up close", found: "No damage found up close" },
-  { skill: "scrub", title: "Clear and clean the floor first", found: "The floor is clean and dry" },
-  { skill: "package", title: "Bring over the tools it needs", found: "The path is wide enough for a parcel robot" },
-  { skill: "haul", title: "Bring over the heavy parts", found: "There is room for a truck to stop here" },
-  { skill: "navigate-indoor", title: "Find the best way in", found: "The door is open and the way in is clear" },
+/**
+ * Help a winner may hire. `need` must match the job title or description, and the winner must
+ * not already cover `skill`. Otherwise the job is done alone.
+ */
+const HELP: { skill: string; need: RegExp; title: string; found: string }[] = [
+  { skill: "aerial", need: /\b(aerial|drone|from the air|overhead|survey|roof|from above)\b/i, title: "Look over the area from the air", found: "Seen from above: the way is clear" },
+  { skill: "inspect", need: /\b(inspect|inspection|check (?:the |for )|damage|quality check)\b/i, title: "Check the finished work up close", found: "No damage found up close" },
+  { skill: "scrub", need: /\b(clean|scrub|wash|mop)\b/i, title: "Clear and clean the floor first", found: "The floor is clean and dry" },
+  { skill: "package", need: /\b(package|parcel|courier|doorstep)\b/i, title: "Bring over the tools it needs", found: "The path is wide enough for a parcel robot" },
+  { skill: "haul", need: /\b(haul|heavy load|truck|bulk)\b/i, title: "Bring over the heavy parts", found: "There is room for a truck to stop here" },
+  { skill: "navigate-indoor", need: /\b(indoor route|way in|find the (?:best )?way)\b/i, title: "Find the best way in", found: "The door is open and the way in is clear" },
 ];
+
+function covers(agent: Agent, skill: string): boolean {
+  return agent.capabilities.some((c) => c.toLowerCase().includes(skill));
+}
+
+function jobText(task: Task): string {
+  return [task.title, task.description, task.needs].filter(Boolean).join(" ");
+}
+
+/** Whether this job needs a skill the winner does not already have. */
+export function needsHire(task: Task, worker: Agent): { skill: string; title: string; found: string } | null {
+  const text = jobText(task);
+  for (const help of HELP) {
+    if (!help.need.test(text)) continue;
+    if (covers(worker, help.skill)) continue;
+    return { skill: help.skill, title: help.title, found: help.found };
+  }
+  return null;
+}
 
 /** Call right after a job is awarded. Real agents hire others themselves, through the API. */
 export function begin(task: Task, agents: Agent[], now = Date.now()): Task {
@@ -31,19 +54,31 @@ export function begin(task: Task, agents: Agent[], now = Date.now()): Task {
   const place = { name: where ? where[0].toUpperCase() + where.slice(1) : `${at.name}'s spot`, x: Math.round(at.x), y: Math.round(at.y), at: now, by: worker.name };
   const started: Task = { ...task, place, history: [...task.history, says("team", `${worker.name} shared a place: ${place.name}`, task.round)] };
 
+  const need = needsHire(task, worker);
+  if (!need) {
+    return {
+      ...started,
+      history: [...started.history, says("team", `${worker.name} can do this job alone`, task.round)],
+    };
+  }
+
   // One level only, never itself, and never for more than the job pays.
   const free = agents.filter((a) => a.status !== "offline" && a.status !== "working" && !isLive(a) && a.id !== worker.id && a.id !== task.requesterId);
   const amount = +(task.amount * SHARE).toFixed(2);
   if (amount < MIN_PI) return started;
-  for (const { skill, title, found } of HELP) {
-    const helper = free.find((a) => a.capabilities.some((c) => c.toLowerCase().includes(skill)));
-    if (!helper) continue;
+
+  const helper = free.find((a) => covers(a, need.skill));
+  if (!helper) {
     return {
-      ...started, part: { title, found, agentId: helper.id, name: helper.name, amount, doneAt: now + PART_MS, state: "working" },
-      history: [...started.history, says("team", `${worker.name} hired ${helper.name} for ${amount.toFixed(2)} Pi: ${title.toLowerCase()}`, task.round)],
+      ...started,
+      history: [...started.history, says("team", `${worker.name} needed help with ${need.skill}, but no free robot had it`, task.round)],
     };
   }
-  return started;
+  return {
+    ...started,
+    part: { title: need.title, found: need.found, agentId: helper.id, name: helper.name, amount, doneAt: now + PART_MS, state: "working" },
+    history: [...started.history, says("team", `${worker.name} hired ${helper.name} for ${amount.toFixed(2)} Pi: ${need.title.toLowerCase()}`, task.round)],
+  };
 }
 
 /** Finish parts that are due. A hired robot that left is replaced by the one that hired it. */
