@@ -9,6 +9,7 @@
 import init, { publicKey, Room } from "../../comms/pkg/room.js";
 import { RoomLink, type LinkStatus, type RoomAnswer, type RoomKind, type RoomMessage, type RoomView } from "../../comms/client/link.mjs";
 import { request } from "./settle";
+import { isSimRoom, simRoomOf } from "./simRoom"; // sim-room
 import type { Task } from "@/types";
 
 export interface RoomState {
@@ -22,7 +23,12 @@ export interface RoomState {
   reviewer: string | null;
   /** The last thing that went wrong or was refused, in words */
   trouble: string | null;
+  /** sim-room: acted out, with the codes the robots would show on their screens */
+  simulated?: boolean;
+  simCodes?: Record<string, string>;
 }
+/** What the screens use of a room. */
+export type RoomLike = Pick<OperatorRoom, "subscribe" | "read" | "say" | "pair" | "decide" | "bundle">;
 type Shared = NonNullable<Task["shared"]>;
 
 // ── storage ──────────────────────────────────────────────────────────────────────────────────────
@@ -167,7 +173,8 @@ export class OperatorRoom {
 
 const rooms = new Map<string, { room: OperatorRoom; working: boolean; award: number }>();
 /** The room of a job, started if need be. A job that is awarded again after it ended gets a new start. */
-export function roomOf(task: Task): OperatorRoom {
+export function roomOf(task: Task): RoomLike {
+  if (isSimRoom(task)) return simRoomOf(task); // sim-room
   const working = task.status === "working", id = task.shared!.id;
   // Nobody may have looked while the job was open again, so go by the award, not only by what was seen last
   const award = task.history.filter((h) => h.type === "award").at(-1)?.at ?? 0;

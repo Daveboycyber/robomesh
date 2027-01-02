@@ -116,7 +116,7 @@ export default function App() {
   const [roomAsks, setRoomAsks] = useState<Record<string, string | null>>({});
   const [said, setSaid] = useState<Record<string, Said>>({});
   useEffect(() => {
-    const on = rooms ? tasks.filter((t) => t.status === "working" && hasRoom(t, agents)) : [];
+    const on = tasks.filter((t) => t.status === "working" && hasRoom(t, agents, rooms));
     if (!on.length) return;
     let gone = false;
     const stops: (() => void)[] = [];
@@ -363,7 +363,7 @@ export default function App() {
   const held = useMemo(() => Object.fromEntries(shared.tasks.map((t) => [t.id, t])), [shared.tasks]);
   const rows = tasks.map((t) => jobRow(t, agents, t.shared && held[t.shared.id]));
   const events = useMemo(() => happenings(tasks), [tasks]);
-  const withRoom = tasks.filter((t) => hasRoom(t, agents));
+  const withRoom = tasks.filter((t) => hasRoom(t, agents, rooms));
   const asks = withRoom.filter((t) => t.status === "working" && roomAsks[t.id]);
   const yours = rows.filter((r) => r.group === "yours");
   const counts = { jobs: yours.length, messages: asks.length };
@@ -528,17 +528,16 @@ export default function App() {
             {job ? <a className="btn" href={link("jobs", job.id)}>Open the job</a> : null}
           </Head>
           <div className="body-pad">
-            {!job ? missing : !rooms || !hasRoom(job, agents) ? <p className="empty">{rooms ? "This job has no encrypted room." : roomsOff}</p>
+            {!job ? missing : !hasRoom(job, agents, rooms) ? <p className="empty">{rooms ? "This job has no encrypted room." : roomsOff}</p>
               : <Suspense fallback={<p className="hint">Opening the encrypted room…</p>}><RoomPanel key={job.id} task={job} /></Suspense>}
           </div>
         </>
       ) : (
         <>
           <Head title="Messages" />
-          {!rooms ? <p className="empty">{roomsOff}</p>
-            : withRoom.length ? <Suspense fallback={<p className="empty">Opening your rooms…</p>}><Messages tasks={withRoom} /></Suspense>
-            : <p className="empty">No rooms yet. When you choose a connected robot that signs its work, an encrypted room opens for the job. Simulated robots do not have one.</p>}
-          <p className="foot">Only you and the robots on a job can read its messages. RoboMesh cannot.</p>
+          {withRoom.length ? <Suspense fallback={<p className="empty">Opening your rooms…</p>}><Messages tasks={withRoom} /></Suspense>
+            : <p className="empty">{rooms ? "No rooms yet. When you choose a connected robot that signs its work, an encrypted room opens for the job." : roomsOff} Choose a simulated robot to try a practice room.</p>}
+          <p className="foot">With connected robots, only you and the robots on a job can read its messages. RoboMesh cannot. Rooms with simulated robots are practice: nothing in them is sent.</p>
         </>
       );
       case "activity": {

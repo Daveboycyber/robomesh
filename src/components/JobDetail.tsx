@@ -258,7 +258,7 @@ export function JobDetail({
       )}
 
       <Team task={t} subtasks={subs} agents={agents} />
-      {rooms && hasRoom(t, agents) ? <Suspense fallback={<p className="hint">Opening the encrypted room…</p>}><RoomPanel task={t} /></Suspense> : null}
+      {hasRoom(t, agents, rooms) ? <Suspense fallback={<p className="hint">Opening the room…</p>}><RoomPanel task={t} /></Suspense> : null}
       {t.status === "verified" && paying ? (
         <PaymentPanel payment={paying} onCheck={onCheckPayment} onStop={onStopPayment} />
       ) : null}

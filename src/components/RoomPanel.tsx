@@ -1,6 +1,6 @@
 import { FormEvent, useState, useSyncExternalStore } from "react";
 import { roomWords } from "@/lib/roomWords";
-import { roomOf, type OperatorRoom, type RoomState } from "@/lib/rooms";
+import { roomOf, type RoomLike, type RoomState } from "@/lib/rooms";
 import type { RoomMember } from "../../comms/client/link.mjs";
 import type { Task } from "@/types";
 
@@ -12,7 +12,7 @@ const time = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: 
 /** The encrypted room of one job: who is in it, what was said, and whether the code was checked. */
 export default function RoomPanel({ task }: { task: Task }) {
   const room = roomOf(task);
-  const { status, problem, view, server, names, reviewer, trouble } = useSyncExternalStore(room.subscribe, room.read);
+  const { status, problem, view, server, names, reviewer, trouble, simulated, simCodes } = useSyncExternalStore(room.subscribe, room.read);
   const [text, setText] = useState("");
   const [picking, setPicking] = useState<Set<string> | null>(null);
 
@@ -38,16 +38,17 @@ export default function RoomPanel({ task }: { task: Task }) {
   }
 
   return (
-    <section className="room" aria-label="Encrypted room">
+    <section className="room" aria-label={simulated ? "Practice room" : "Encrypted room"}>
       <header>
-        <h4>Encrypted room</h4>
+        <h4>{simulated ? "Practice room" : "Encrypted room"}</h4>
         <span className={`state ${status}`} role="status">{STATUS[status]}</span>
       </header>
+      {simulated ? <span className="sim-flag">Simulated. No real robot is here, and nothing is encrypted or sent.</span> : null}
       <p className="hint">
         {status === "elsewhere" ? "This room is open in another tab. Close that tab to use it here."
-          : status === "closed" ? `Closed: ${problem ?? "the job is over."}${view?.messages.length ? " The messages are kept in this browser only." : ""}`
+          : status === "closed" ? `Closed: ${problem ?? "the job is over."}${!view?.messages.length ? "" : simulated ? " The messages are gone when you reload the page." : " The messages are kept in this browser only."}`
           : status === "offline" ? `${problem ?? "The relay cannot be reached."} The robot carries on with its job. What you write is sent when the connection is back.`
-          : "Only you and the robots on this job can read it. RoboMesh cannot."}
+          : simulated ? "This is how the encrypted room works with a connected robot." : "Only you and the robots on this job can read it. RoboMesh cannot."}
       </p>
 
       {robots.length ? (
@@ -75,7 +76,7 @@ export default function RoomPanel({ task }: { task: Task }) {
         </div>
       ))}
 
-      {open ? unpaired.map((m) => <PairForm key={m.id} member={m} room={room} />) : null}
+      {open ? unpaired.map((m) => <PairForm key={m.id} member={m} room={room} shown={simCodes?.[m.id]} />) : null}
 
       {view?.messages.length ? (
         <ol className="room-log" aria-label="Messages" tabIndex={0} ref={(list) => { if (list && !picking) list.scrollTop = list.scrollHeight; }}>
@@ -119,7 +120,7 @@ export default function RoomPanel({ task }: { task: Task }) {
   );
 }
 
-function PairForm({ member, room }: { member: RoomMember; room: OperatorRoom }) {
+function PairForm({ member, room, shown }: { member: RoomMember; room: RoomLike; /** sim-room: what the robot's screen would show */ shown?: string }) {
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
   function submit(e: FormEvent) {
@@ -132,6 +133,7 @@ function PairForm({ member, room }: { member: RoomMember; room: OperatorRoom }) 
         <strong>Pair with {member.name}</strong>
         <span>Until then its location, map, camera and cargo details stay on the robot. Get the code from the robot's screen or its owner, by phone or in person. Do not accept one sent through RoboMesh.</span>
       </p>
+      {shown ? <p className="hint">{member.name}'s screen shows <button type="button" className="link" onClick={() => setCode(shown)}>{shown}</button></p> : null}
       <label className="field">
         Pairing code
         <input value={code} onChange={(e) => { setCode(e.target.value); setSent(false); }} maxLength={40} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="ABCDE-FGHJK-LMNPQ-RSTUV" />
